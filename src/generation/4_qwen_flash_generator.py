@@ -10,13 +10,11 @@ from openai import AsyncOpenAI
 load_dotenv()
 
 
-# ============================================================
-# E4 Generator
-# 唯一主要实验变量：
-# deepseek-r1-distill-qwen-7b -> qwen3.8-flash
-# ============================================================
-
-GENERATOR_MODEL = "qwen3.8-flash"
+def configured_model():
+    model = os.getenv("GENERATOR_MODEL", "").strip()
+    if not model:
+        raise ValueError("请在 .env 中设置 GENERATOR_MODEL。")
+    return model
 
 API_KEY = os.getenv(
     "DASHSCOPE_API_KEY"
@@ -220,7 +218,12 @@ def parse_response(raw_text):
 async def generate_answer(
     question,
     contexts,
+    *,
+    model=None,
 ):
+    if model is None:
+        model = configured_model()
+
     context_text = build_context_text(
         contexts
     )
@@ -238,7 +241,7 @@ Context:
     start = time.perf_counter()
 
     response = await client.chat.completions.create(
-        model=GENERATOR_MODEL,
+        model=model,
 
         messages=[
             {
@@ -279,7 +282,7 @@ Context:
     usage = response.usage
 
     return {
-        "model": GENERATOR_MODEL,
+        "model": model,
 
         "answer": (
             parsed["answer"]

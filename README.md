@@ -294,6 +294,8 @@ Project-Knowledge-RAG/
 
 ## 本地运行
 
+本地支持文件缓存和 PostgreSQL + pgvector 两种后端。数据库启动和语料导入见 [数据库配置与导入](./database/README.md)。
+
 ### 1. 安装依赖
 
 ```bash
@@ -307,6 +309,7 @@ pip install -r requirements.txt
 ```env
 DASHSCOPE_API_KEY=your_api_key
 DASHSCOPE_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+GENERATOR_MODEL=deepseek-v4.1-flash-1017
 ```
 
 ### 3. CLI Demo
@@ -359,9 +362,8 @@ V1 有意保持小而透明：
 
 - 仅支持单轮问答；
 - 尚未加入 Query Rewrite / Conversational Contextualization；
-- 当前只有一个冻结项目语料；
-- Chunk、Corpus Embedding 与 BM25 分词结果仍使用文件缓存；
-- 尚未接入 PostgreSQL / pgvector；
+- 仓库提供一套冻结项目语料，每次问答进程可选择一个已导入的语料库版本；
+- 本地可通过 PostgreSQL / pgvector 持久化文档、分块和向量，并从分块构建 BM25；
 - Render Free 长时间无访问后存在冷启动。
 
 这些是当前版本明确的工程边界，不是 Benchmark 能力结论。
@@ -373,7 +375,7 @@ V1 有意保持小而透明：
 ```text
 V1  Single-turn Web RAG Demo                         ✅
 V2  Query Rewrite + Multi-turn Context
-V3  PostgreSQL + pgvector for documents/chunks/vectors
+V3  PostgreSQL + pgvector for documents/chunks/vectors  ✅
 V4  Multi-project Corpus
 V5  Code-aware Retrieval
 V6  Incremental Ingestion / Knowledge Management

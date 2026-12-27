@@ -60,6 +60,7 @@ FINAL_K = 5
 RRF_K = 60
 
 RERANK_MODEL = "qwen3.7-text-rerank"
+VOYAGE_RERANK_MODEL = "rerank-3"
 
 INSTRUCT = (
     "Given a software engineering project question, "
@@ -120,6 +121,7 @@ def rerank(
     candidate_indices,
     chunks,
     top_n=FINAL_K,
+    model=RERANK_MODEL,
 ):
     """
     对候选 Chunk 进行 Rerank。
@@ -145,57 +147,33 @@ def rerank(
     ]
 
 
-    payload = {
-
-        "model":
-            RERANK_MODEL,
-
-        "input": {
-
-            "query":
-                query,
-
-            "documents":
-                documents,
-        },
-
-        "parameters": {
-
-            "top_n":
-                top_n,
-
-            "instruct":
-                INSTRUCT,
-        },
-    }
-
-
-    response = httpx.post(
-
-        get_rerank_url(),
-
-        headers={
-
-            "Authorization":
-                f"Bearer {API_KEY}",
-
-            "Content-Type":
-                "application/json",
-        },
-
-        json=payload,
-
-        timeout=60,
-    )
-
-
-    response.raise_for_status()
-
-    data = response.json()
-
-    rerank_results = (
-        data["output"]["results"]
-    )
+    if model == VOYAGE_RERANK_MODEL:
+        api_key = os.getenv("VOYAGE_API_KEY")
+        if not api_key:
+            raise ValueError("Set VOYAGE_API_KEY in .env to use rerank-3.")
+        response = httpx.post(
+            "https://api.voyageai.com/v1/rerank",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={"model": model, "query": query, "documents": documents, "top_k": top_n},
+            timeout=30,
+        )
+        response.raise_for_status()
+        rerank_results = response.json()["data"]
+    else:
+        if model != RERANK_MODEL:
+            raise ValueError(f"Unsupported rerank model: {model}")
+        response = httpx.post(
+            get_rerank_url(),
+            headers={"Authorization": f"Bearer {API_KEY}"},
+            json={
+                "model": model,
+                "input": {"query": query, "documents": documents},
+                "parameters": {"top_n": top_n, "instruct": INSTRUCT},
+            },
+            timeout=60,
+        )
+        response.raise_for_status()
+        rerank_results = response.json()["output"]["results"]
 
 
     results = []

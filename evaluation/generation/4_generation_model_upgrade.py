@@ -32,6 +32,7 @@ SUMMARY_PATH = (
 )
 
 MAX_CONCURRENCY = 3
+E4_GENERATOR_MODEL = "qwen3.8-flash"
 
 
 generator = importlib.import_module(
@@ -101,6 +102,7 @@ async def generate_one(
         result = (
             await generator.generate_answer(
                 question=row["question"],
+                model=E4_GENERATOR_MODEL,
                 contexts=row.get(
                     "contexts",
                     [],
@@ -175,7 +177,7 @@ async def main():
 
     print(
         f"Generator: "
-        f"{generator.GENERATOR_MODEL}"
+        f"{E4_GENERATOR_MODEL}"
     )
 
     print(
@@ -284,7 +286,7 @@ async def main():
         ),
 
         "generator_model": (
-            generator.GENERATOR_MODEL
+            E4_GENERATOR_MODEL
         ),
 
         "prompt": (

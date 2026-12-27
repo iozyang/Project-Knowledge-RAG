@@ -402,7 +402,7 @@ def chunk_markdown_file(
 # 实际执行 Corpus Chunking
 # ============================================================
 
-def build_corpus_chunks():
+def build_corpus_chunks(corpus_dir=CORPUS_DIR):
     """
     真正执行 Heading-aware Chunking。
 
@@ -410,7 +410,7 @@ def build_corpus_chunks():
     """
 
     markdown_files = sorted(
-        CORPUS_DIR.rglob("*.md")
+        corpus_dir.rglob("*.md")
     )
 
 
@@ -431,7 +431,7 @@ def build_corpus_chunks():
 
         relative_path = (
             file_path
-            .relative_to(CORPUS_DIR)
+            .relative_to(corpus_dir)
             .as_posix()
         )
 

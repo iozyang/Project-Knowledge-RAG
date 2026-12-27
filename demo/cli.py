@@ -1,6 +1,16 @@
 import asyncio
 import importlib
+import os
 import time
+
+from rank_bm25 import BM25Okapi
+
+from src.retrieval.postgres_store import (
+    PostgresCorpus,
+    V1_CORPUS_NAME,
+    V1_CORPUS_VERSION,
+    database_url,
+)
 
 
 # ============================================================
@@ -42,6 +52,11 @@ FINAL_K = 5
 chunks = None
 chunk_vectors = None
 bm25 = None
+postgres_corpus = None
+
+
+def rerank_model():
+    return os.getenv("RAG_RERANK_MODEL") or rerank_module.RERANK_MODEL
 
 
 # ============================================================
@@ -49,29 +64,36 @@ bm25 = None
 # ============================================================
 
 def initialize():
-    global chunks, chunk_vectors, bm25
+    global chunks, chunk_vectors, bm25, postgres_corpus
+
+    generator_model = generator.configured_model()
 
     print("=" * 70)
     print("RAG DEMO INITIALIZING")
     print("=" * 70)
 
-    _, chunks = heading_chunker.load_and_chunk_corpus()
-
-    chunk_vectors = (
-        heading_eval.load_or_create_heading_embeddings(
-            chunks
-        )
-    )
-
-    bm25 = heading_eval.build_heading_bm25(
-        chunks
-    )
-
+    url = database_url()
+    if url:
+        name = os.getenv("RAG_CORPUS_NAME") or V1_CORPUS_NAME
+        version = os.getenv("RAG_CORPUS_VERSION") or V1_CORPUS_VERSION
+        postgres_corpus = PostgresCorpus(url, name, version)
+        chunks = postgres_corpus.load_chunks()
+        bm25 = BM25Okapi([
+            heading_rerank_eval.tokenize(chunk["retrieval_text"])
+            for chunk in chunks
+        ])
+        chunk_vectors = None
+        print(f"Storage: PostgreSQL ({name} / {version}, {postgres_corpus.embedding_model})")
+    else:
+        postgres_corpus = None
+        _, chunks = heading_chunker.load_and_chunk_corpus()
+        chunk_vectors = heading_eval.load_or_create_heading_embeddings(chunks)
+        bm25 = heading_eval.build_heading_bm25(chunks)
+        print(f"Storage: file cache, embedding shape {chunk_vectors.shape}")
     print()
     print(f"Chunks: {len(chunks)}")
-    print(f"Embedding shape: {chunk_vectors.shape}")
-    print("Retrieval: Heading-aware + BM2520 + Dense20 + RRF20 + Rerank5")
-    print(f"Generator: {generator.GENERATOR_MODEL}")
+    print(f"Retrieval: Heading-aware + BM25 Top20 + Dense Top20 + RRF Top20 + {rerank_model()} Top5")
+    print(f"Generator: {generator_model}")
     print("Ready.")
 
 
@@ -83,19 +105,20 @@ def retrieve(question):
     start = time.perf_counter()
 
     # 1. Query Embedding
-    query_vector = dense_module.embed(
-        [question]
-    )[0]
+    model = postgres_corpus.embedding_model if postgres_corpus is not None else dense_module.EMBED_MODEL
+    query_vector = dense_module.embed_for_model([question], model, input_type="query")[0]
 
     # 2. BM25 Top20 + Dense Top20 -> RRF Top20
-    candidate_indices = (
-        heading_rerank_eval.rrf_top20(
+    if postgres_corpus is not None:
+        dense_indices = postgres_corpus.dense_top_k(query_vector, CANDIDATE_K)
+        candidate_indices = heading_rerank_eval.fuse_top20(question, dense_indices, bm25)
+    else:
+        candidate_indices = heading_rerank_eval.rrf_top20(
             query=question,
             query_vector=query_vector,
             chunk_vectors=chunk_vectors,
             bm25=bm25,
         )
-    )
 
     # 3. RRF Top20 -> Qwen Reranker -> Top5
     reranked = rerank_module.rerank(
@@ -103,6 +126,7 @@ def retrieve(question):
         candidate_indices=candidate_indices,
         chunks=chunks,
         top_n=FINAL_K,
+        model=rerank_model(),
     )
 
     latency_ms = (

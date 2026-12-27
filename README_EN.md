@@ -298,6 +298,7 @@ Create `.env` from `.env.example`:
 ```env
 DASHSCOPE_API_KEY=your_api_key
 DASHSCOPE_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+GENERATOR_MODEL=deepseek-v4.1-flash-1017
 ```
 
 ### 3. Run the CLI demo
@@ -351,8 +352,7 @@ V1 deliberately keeps the online system small and inspectable:
 - single-turn question answering only;
 - no Query Rewrite / conversational contextualization yet;
 - one frozen software-project corpus;
-- chunks, corpus embeddings, and BM25 tokens are currently file-based caches;
-- no PostgreSQL / pgvector persistence layer yet;
+- local deployments can store documents, chunks, and vectors in PostgreSQL / pgvector and build BM25 from the selected corpus version. See the [database setup guide](./database/README.md);
 - the free Render instance can cold-start after inactivity.
 
 These are known scope boundaries rather than benchmark claims.
@@ -366,7 +366,7 @@ Planned engineering extensions:
 ```text
 V1  Single-turn Web RAG Demo                         ✅
 V2  Query Rewrite + Multi-turn Context
-V3  PostgreSQL + pgvector for documents/chunks/vectors
+V3  PostgreSQL + pgvector for documents/chunks/vectors  ✅
 V4  Multi-project Corpus
 V5  Code-aware Retrieval
 V6  Incremental Ingestion / Knowledge Management

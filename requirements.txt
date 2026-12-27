@@ -7,3 +7,4 @@ numpy
 rank-bm25
 jieba
 langchain-text-splitters
+psycopg[binary]>=3.2,<4

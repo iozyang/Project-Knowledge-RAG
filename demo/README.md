@@ -9,7 +9,7 @@ Heading-aware Section
 → RRF Top20
 → Qwen Reranker
 → Final Top5
-→ qwen3.8-flash + G1.1
+→ GENERATOR_MODEL + G1.1
 ```
 
 包含两个入口：
@@ -46,11 +46,14 @@ pip install -r requirements.txt
 ```env
 DASHSCOPE_API_KEY=your_api_key
 DASHSCOPE_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+GENERATOR_MODEL=deepseek-v4.1-flash-1017
 ```
 
-Embedding、Reranker 和 Generator 都读这两个变量。没有 `DASHSCOPE_API_KEY` 时，初始化或提问会直接失败。
+生成器使用百炼连接配置。更换生成模型时，修改 `GENERATOR_MODEL` 并重启 CLI 或 Web。启用 Voyage 时，Embedding 和重排使用 `VOYAGE_API_KEY`。
 
 ---
+
+设置 `DATABASE_URL` 后，API 和 CLI 使用 PostgreSQL。启动数据库并导入语料的步骤见 [数据库指南](../database/README.md)。
 
 ## CLI
 

@@ -52,16 +52,13 @@
     <div class="eyebrow">Project Knowledge RAG</div>
     <h1>Ask the project.</h1>
     <p class="subtitle">基于一个项目知识库的单轮问答 Web Demo</p>
-    <div class="pipeline">
+    <div id="pipeline" class="pipeline">
       <span class="chip">Heading-aware 500/100</span>
       <span class="chip">BM25 Top20</span>
       <span class="chip">Dense Top20</span>
       <span class="chip">RRF Top20</span>
       <span class="chip">Rerank Top5</span>
       <span class="chip">Grounded System Prompt</span>
-      <span class="chip">qwen3.7-text-embedding</span>
-      <span class="chip">qwen3.7-text-rerank</span>
-      <span class="chip">qwen3.8-flash</span>
     </div>
 
     <section class="panel ask">
@@ -97,6 +94,17 @@
     const $ = s => document.querySelector(s);
     const q = $("#question"), btn = $("#askBtn"), status = $("#status");
     const result = $("#result"), answer = $("#answer"), trace = $("#trace"), sources = $("#sources");
+
+    fetch("/api/health").then(res => res.ok ? res.json() : null).then(config => {
+      if (!config) return;
+      for (const model of [config.embedding_model, config.rerank_model, config.generator]) {
+        if (!model) continue;
+        const chip = document.createElement("span");
+        chip.className = "chip";
+        chip.textContent = model;
+        $("#pipeline").append(chip);
+      }
+    }).catch(() => {});
 
     document.querySelectorAll("[data-q]").forEach(el => {
       el.onclick = () => { q.value = el.dataset.q; q.focus(); };

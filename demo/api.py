@@ -1,5 +1,4 @@
 import asyncio
-import importlib
 import inspect
 import time
 from contextlib import asynccontextmanager
@@ -11,7 +10,6 @@ from pydantic import BaseModel, Field
 
 from demo import cli
 
-generator = importlib.import_module("src.generation.4_qwen_flash_generator")
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
@@ -22,11 +20,10 @@ class AskRequest(BaseModel):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     cli.initialize()
-    yield
-
-    client = getattr(generator, "client", None)
-    if client is not None:
-        close = getattr(client, "close", None)
+    try:
+        yield
+    finally:
+        close = getattr(cli.generator.client, "close", None)
         if close is not None:
             result = close()
             if inspect.isawaitable(result):
@@ -49,8 +46,11 @@ async def index():
 async def health():
     return {
         "status": "ok",
+        "storage": "postgresql" if cli.postgres_corpus is not None else "file_cache",
         "retrieval": "heading-aware + BM25 Top20 + Dense Top20 + RRF Top20 + Rerank Top5",
-        "generator": generator.GENERATOR_MODEL,
+        "embedding_model": cli.postgres_corpus.embedding_model if cli.postgres_corpus else cli.dense_module.EMBED_MODEL,
+        "rerank_model": cli.rerank_model(),
+        "generator": cli.generator.configured_model(),
         "query_rewrite": False,
     }
 
@@ -72,7 +72,7 @@ async def ask(request: AskRequest):
 
         contexts = cli.build_contexts(reranked)
 
-        generation = await generator.generate_answer(
+        generation = await cli.generator.generate_answer(
             question=question,
             contexts=contexts,
         )
@@ -113,6 +113,6 @@ async def ask(request: AskRequest):
             "query_rewrite": False,
             "candidate_k": 20,
             "final_k": 5,
-            "generator": generator.GENERATOR_MODEL,
+            "generator": generation["model"],
         },
     }

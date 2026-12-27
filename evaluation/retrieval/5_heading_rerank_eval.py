@@ -175,6 +175,10 @@ def rrf_top20(
     bm25,
 ):
 
+    return fuse_top20(query, dense_top20(query_vector, chunk_vectors), bm25)
+
+
+def fuse_top20(query, dense_indices, bm25):
     # --------------------------------------------------------
     # BM25 Top20
     # --------------------------------------------------------
@@ -185,20 +189,6 @@ def rrf_top20(
 
     bm25_indices = np.argsort(
         bm25_scores
-    )[::-1][:CANDIDATE_K]
-
-
-    # --------------------------------------------------------
-    # Dense Top20
-    # --------------------------------------------------------
-
-    dense_scores = cosine_similarity(
-        query_vector,
-        chunk_vectors,
-    )
-
-    dense_indices = np.argsort(
-        dense_scores
     )[::-1][:CANDIDATE_K]
 
 
