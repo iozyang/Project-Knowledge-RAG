@@ -6,29 +6,23 @@
 
 **[在线 Demo](https://project-knowledge-rag.onrender.com)** · **[Swagger API](https://project-knowledge-rag.onrender.com/docs)** · **[实验文档](./evaluation/docs/)** · **[Benchmark](./benchmark/)**
 
-当前版本 **[v1.0.1](https://github.com/iozyang/Project-Knowledge-RAG/releases/tag/v1.0.1)**。更新记录见 [Releases](https://github.com/iozyang/Project-Knowledge-RAG/releases)。
+当前版本 **[v1.1.0](https://github.com/iozyang/Project-Knowledge-RAG/releases/tag/v1.1.0)**。更新记录见 [Releases](https://github.com/iozyang/Project-Knowledge-RAG/releases)。
 
 > 在线 Demo 部署于 Render Free。长时间无访问后首次请求可能需要等待冷启动。
 
 ---
 
-## 项目简介
+## 从提问到核对原文
 
-Project Knowledge RAG 是一个用于**软件项目知识检索与面试式项目问答**的 Retrieval-Augmented Generation（RAG，检索增强生成）系统。
+选择知识库和版本，问“按地区分页查询电影数量用哪个接口？”，再追问“那每页默认多少条？”。点击答案中的引用，可以在证据侧栏核对参数表、所在章节和重排分数。
 
-当前 V1 使用冻结语料 `P1-10MD-v1`，包含 10 篇真实项目 Markdown 文档，覆盖豆瓣电影大数据分析与可视化项目的数据处理、后端、前端、数据库、API、测试与用户使用说明等内容。
+- **知识库与版本**。仓库提供[电影分析项目](./corpus/dalian-neusoft-movie-analysis/)和[RAG 系统本身](./corpus/project-knowledge-rag/)两套 Markdown 语料。数据库模式下每个会话绑定一个版本，文件模式只使用随仓库提供的电影项目快照。
+- **多轮问答**。网页在浏览器本地保存会话，每次最多发送最近 4 轮有效问答。系统会补全追问中的指代，存在歧义时先澄清。单独回复“谢谢”等确认语会跳过检索和生成。
+- **流式输出与证据核验**。网页通过 SSE 逐段展示回答，支持查看检索问题、浏览文档章节和调整两侧栏宽度。CLI 逐题独立处理。
+- **检索复测**。在 45 道可回答题上，PostgreSQL + voyage-4 + rerank-3 的混合检索 Recall@5 为 **90.22%**，单路向量检索为 **89.85%**。[复测记录](./evaluation/runs/retrieval/e4_postgres_voyage_ab_20261228/)只评估检索。下文保留早期 Qwen 配置的实验结果，便于复现。
 
-系统主要解决三个问题：
+## 历史基准实验结果
 
-- 回答必须基于真实项目文档，而不是依赖模型自身记忆；
-- 关键事实需要附带明确证据引用；
-- 当现有语料无法支持问题核心信息时，应拒绝编造答案。
-
-项目没有围绕少数示例问题反复调参，而是通过**固定 Benchmark、控制变量实验、回归 Trace 和明确的 Freeze 决策**选择最终 Retrieval 与 Generation Pipeline。
-
----
-
-## 核心结果
 
 ### Retrieval
 
@@ -81,48 +75,24 @@ Top5 Retrieved Contexts
 
 ---
 
-## 系统架构
+## 在线问答架构
 
 ```mermaid
 flowchart TD
-    A[用户问题] --> B[FastAPI]
-    B --> C[Query Embedding<br/>qwen3.7-text-embedding]
-
-    D[冻结项目语料] --> E[Heading-aware Chunking<br/>Recursive 500 / 100]
-    E --> F[Chunk Cache]
-    E --> G[Embedding Cache]
-
-    B --> H[BM25 Top20]
-    C --> I[Dense Top20]
-    F --> H
-    G --> I
-
-    H --> J[RRF Fusion]
-    I --> J
-    J --> K[RRF Top20]
-    K --> L[Qwen Reranker<br/>qwen3.7-text-rerank]
-    L --> M[Final Top5 Contexts]
-
-    M --> N[Grounded Generator<br/>qwen3.8-flash + G1.1]
-    N --> O[Answer + Inline Citations]
-    O --> P[Web UI<br/>Answer / Sources / Trace]
+    A[Web / API] --> B{Intent}
+    B -->|Acknowledgement| C[Local reply]
+    B -->|Follow-up| D[Query rewrite]
+    D -->|Ambiguous| E[Clarification]
+    D -->|Resolved| F[Retrieval query]
+    B -->|Independent| F
+    F --> G[BM25 Top 20]
+    F --> H[Dense Top 20]
+    G --> I[RRF Top 20]
+    H --> I
+    I --> J[Rerank Top 5]
+    J --> K[Grounded generation]
+    K --> L[JSON / SSE with citations]
 ```
-
-### Retrieval 输入
-
-冻结后的 Heading-aware Pipeline 会为每个 Chunk 构造：
-
-```text
-heading_path
-+
-content
-```
-
-作为 Retrieval Representation。
-
-因此标题层级信息会同时参与 BM25、Dense Retrieval 和 Reranker，而原始 `content` 继续作为最终提供给 Generator 的证据内容。
-
----
 
 ## Benchmark
 
@@ -234,63 +204,15 @@ G1.1 通过减少规则冲突有所改善，但真正的大幅提升来自 E4：
 
 ## Web Demo
 
-V1 使用 FastAPI 封装冻结后的端到端 RAG Pipeline，并提供轻量 Web UI。
+[API & CLI](./demo/README.md) · [PostgreSQL + pgvector](./database/README.md) · [Tests](./tests/test_ask_stream.py)
 
-**在线访问：** https://project-knowledge-rag.onrender.com
+- `GET /api/health` · `GET /api/corpora`
+- `GET /api/corpora/{corpus_id}/documents` · `GET /api/corpora/{corpus_id}/documents/{document_id}`
+- `POST /api/ask` (JSON) · `POST /api/ask/stream` (SSE)
 
-页面展示：
-
-```text
-Question
-→ Answer
-→ Inline Citations
-→ Top5 Retrieved Sources
-→ Rerank Scores
-→ Heading Paths
-→ Evidence Context
-→ Retrieval / Generation / Total Latency
-→ Token Usage / Parse Status
+```bash
+curl -N http://127.0.0.1:8000/api/ask/stream -H "Content-Type: application/json" -d '{"question":"What does this project do?"}'
 ```
-
-当前 Demo 已支持：
-
-- 对宽泛项目问题进行多文档证据整合；
-- 对具体实现问题返回文件与章节级来源；
-- 当 Top5 Context 无法支持问题核心信息时，返回 `根据现有资料无法确定。`，而不是补全不存在的实现细节。
-
-V1 当前刻意保持为**单轮问答**，尚未加入 Query Rewrite 与多轮对话历史。
-
----
-
-## 仓库结构
-
-```text
-Project-Knowledge-RAG/
-├─ benchmark/                  # 固定 QA / Evidence Benchmark 与审计报告
-├─ cache/
-│  ├─ heading_corpus_chunks.jsonl
-│  ├─ heading_corpus_embeddings.npy
-│  └─ heading_bm25_tokens.json
-├─ corpus/                     # 冻结项目文档语料
-├─ demo/
-│  ├─ api.py                   # FastAPI 入口
-│  ├─ cli.py                   # CLI 端到端 Demo
-│  └─ static/index.html        # Web UI
-├─ evaluation/
-│  ├─ docs/                    # 实验总结
-│  ├─ generation/              # Generation Evaluation
-│  ├─ retrieval/               # Retrieval Evaluation
-│  └─ runs/                    # 冻结实验输出 / Trace
-├─ src/
-│  ├─ generation/
-│  ├─ ingestion/
-│  └─ retrieval/
-├─ .env.example
-├─ .gitignore
-└─ requirements.txt
-```
-
----
 
 ## 本地运行
 
@@ -338,52 +260,13 @@ http://127.0.0.1:8000/docs
 
 ---
 
-## 部署
+## 部署与验证
 
-V1 使用 Render Web Service，并连接 GitHub `main` 分支。
+Render 跟踪 GitHub 的 main 分支。构建命令为 `pip install -r requirements.txt`，启动命令为 `python -m uvicorn demo.api:app --host 0.0.0.0 --port $PORT`。将上面的百炼配置写入服务环境变量，密钥不要提交到仓库。
 
-```text
-GitHub main
-→ Render Build
-→ pip install -r requirements.txt
-→ uvicorn demo.api:app --host 0.0.0.0 --port $PORT
-→ Public FastAPI / Web Demo
-```
+未设置 `DATABASE_URL` 时使用随仓库提供的索引。多库部署需在服务可访问的 PostgreSQL 上启用 pgvector，按[入库指南](./database/README.md)迁移并导入各个版本，再设置默认库和版本。使用 Voyage 时配置 `VOYAGE_API_KEY`，重排可设置 `RAG_RERANK_MODEL=rerank-3`。Git 推送不会复制本机数据库。
 
-API Key 等运行时密钥通过 Render Environment Variables 管理，不提交到 GitHub。
-
-`main` 分支更新后可以自动触发重新部署。
-
----
-
-## 当前边界
-
-V1 有意保持小而透明：
-
-- 仅支持单轮问答；
-- 尚未加入 Query Rewrite / Conversational Contextualization；
-- 仓库提供一套冻结项目语料，每次问答进程可选择一个已导入的语料库版本；
-- 本地可通过 PostgreSQL / pgvector 持久化文档、分块和向量，并从分块构建 BM25；
-- Render Free 长时间无访问后存在冷启动。
-
-这些是当前版本明确的工程边界，不是 Benchmark 能力结论。
-
----
-
-## Roadmap
-
-```text
-V1  Single-turn Web RAG Demo                         ✅
-V2  Query Rewrite + Multi-turn Context
-V3  PostgreSQL + pgvector for documents/chunks/vectors  ✅
-V4  Multi-project Corpus
-V5  Code-aware Retrieval
-V6  Incremental Ingestion / Knowledge Management
-```
-
-V1 冻结的 Retrieval / Generation 实验会继续作为后续版本的可复现 Baseline。
-
----
+通过 `/api/health` 核对存储模式和模型配置。运行 `python -m unittest discover -s tests` 检查问答接口。
 
 ## 实验原则
 

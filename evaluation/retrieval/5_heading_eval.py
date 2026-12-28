@@ -4,7 +4,8 @@ import re
 from pathlib import Path
 
 import numpy as np
-from rank_bm25 import BM25Okapi
+from src.retrieval import heading_index
+from src.retrieval.heading_index import load_or_create_heading_embeddings
 
 
 # ============================================================
@@ -33,8 +34,6 @@ tokenize = bm25_module.tokenize
 dense_module = importlib.import_module(
     "src.retrieval.2_dense_retriever"
 )
-
-embed = dense_module.embed
 
 cosine_similarity = (
     dense_module.cosine_similarity
@@ -74,21 +73,6 @@ RRF_K = 60
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-CACHE_DIR = (
-    PROJECT_ROOT
-    / "cache"
-)
-
-HEADING_EMBEDDINGS_PATH = (
-    CACHE_DIR
-    / "heading_corpus_embeddings.npy"
-)
-
-HEADING_BM25_TOKENS_PATH = (
-    CACHE_DIR
-    / "heading_bm25_tokens.json"
-)
-
 RUN_DIR = (
     PROJECT_ROOT
     / "evaluation"
@@ -99,259 +83,11 @@ RUN_DIR = (
 
 
 # ============================================================
-# Heading Corpus Embedding Cache
+# Heading-aware indexes use the cache of the frozen evaluation corpus.
 # ============================================================
 
-def load_or_create_heading_embeddings(
-    chunks,
-):
-    """
-    Heading-aware Chunk Embedding。
-
-    注意：
-
-    这里 Embedding 的不是 content，
-    而是：
-
-        heading_path
-        +
-        content
-
-    即 chunk["retrieval_text"]。
-    """
-
-    CACHE_DIR.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-
-    # --------------------------------------------------------
-    # Cache HIT
-    # --------------------------------------------------------
-
-    if (
-        HEADING_EMBEDDINGS_PATH.exists()
-        and HEADING_EMBEDDINGS_PATH.stat().st_size > 0
-    ):
-
-        try:
-
-            embeddings = np.load(
-                HEADING_EMBEDDINGS_PATH
-            )
-
-
-            if len(embeddings) == len(chunks):
-
-                print(
-                    "[CACHE HIT] "
-                    "heading corpus embeddings: "
-                    f"{embeddings.shape}"
-                )
-
-                return embeddings
-
-
-            print(
-                "[CACHE INVALID] "
-                "heading embedding 数量 "
-                "和 chunk 数量不一致"
-            )
-
-
-        except (
-            EOFError,
-            ValueError,
-            OSError,
-        ):
-
-            print(
-                "[CACHE INVALID] "
-                "heading corpus embeddings corrupted"
-            )
-
-
-    # --------------------------------------------------------
-    # Cache MISS
-    # --------------------------------------------------------
-
-    print(
-        "[CACHE MISS] "
-        "heading corpus embeddings"
-    )
-
-
-    texts = [
-        chunk["retrieval_text"]
-        for chunk in chunks
-    ]
-
-
-    print(
-        f"Embedding "
-        f"{len(texts)} heading-aware chunks..."
-    )
-
-
-    embeddings = embed(
-        texts
-    )
-
-
-    embeddings = np.asarray(
-        embeddings,
-        dtype=np.float32,
-    )
-
-
-    np.save(
-        HEADING_EMBEDDINGS_PATH,
-        embeddings,
-    )
-
-
-    print(
-        "[CACHE SAVE] "
-        "heading corpus embeddings: "
-        f"{embeddings.shape}"
-    )
-
-
-    return embeddings
-
-
-# ============================================================
-# Heading-aware BM25
-# ============================================================
-
-def build_heading_bm25(
-    chunks,
-):
-    """
-    BM25 也必须使用 retrieval_text：
-
-        heading_path + content
-
-    否则标题只参与 Dense，
-    实验变量就不一致了。
-
-    分词结果缓存到 cache/heading_bm25_tokens.json。
-    命中时直接读词表，再交给 BM25Okapi。
-    """
-
-    CACHE_DIR.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-
-    tokenized_corpus = None
-
-
-    # --------------------------------------------------------
-    # Cache HIT
-    # --------------------------------------------------------
-
-    if (
-        HEADING_BM25_TOKENS_PATH.exists()
-        and HEADING_BM25_TOKENS_PATH.stat().st_size > 0
-    ):
-
-        try:
-
-            tokenized_corpus = json.loads(
-                HEADING_BM25_TOKENS_PATH.read_text(
-                    encoding="utf-8"
-                )
-            )
-
-
-            if (
-                isinstance(tokenized_corpus, list)
-                and len(tokenized_corpus) == len(chunks)
-                and all(
-                    isinstance(tokens, list)
-                    for tokens in tokenized_corpus
-                )
-            ):
-
-                print(
-                    "[CACHE HIT] "
-                    "heading bm25 tokens: "
-                    f"{len(tokenized_corpus)}"
-                )
-
-
-            else:
-
-                tokenized_corpus = None
-
-                print(
-                    "[CACHE INVALID] "
-                    "heading bm25 token 数量 "
-                    "和 chunk 数量不一致"
-                )
-
-
-        except (
-            json.JSONDecodeError,
-            OSError,
-            UnicodeError,
-        ):
-
-            tokenized_corpus = None
-
-            print(
-                "[CACHE INVALID] "
-                "heading bm25 tokens corrupted"
-            )
-
-
-    # --------------------------------------------------------
-    # Cache MISS
-    # --------------------------------------------------------
-
-    if tokenized_corpus is None:
-
-        print(
-            "[CACHE MISS] "
-            "heading bm25 tokens"
-        )
-
-        print(
-            f"Tokenizing "
-            f"{len(chunks)} heading-aware chunks..."
-        )
-
-
-        tokenized_corpus = [
-            tokenize(
-                chunk["retrieval_text"]
-            )
-            for chunk in chunks
-        ]
-
-
-        HEADING_BM25_TOKENS_PATH.write_text(
-            json.dumps(
-                tokenized_corpus,
-                ensure_ascii=False,
-            ),
-            encoding="utf-8",
-        )
-
-
-        print(
-            "[CACHE SAVE] "
-            "heading bm25 tokens: "
-            f"{len(tokenized_corpus)}"
-        )
-
-
-    return BM25Okapi(
-        tokenized_corpus
-    )
+def build_heading_bm25(chunks):
+    return heading_index.build_heading_bm25(chunks, use_cache=True)
 
 
 # ============================================================

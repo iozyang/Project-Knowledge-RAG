@@ -1,0 +1,36 @@
+{
+  "experiment": "E4-Heading-Reranker-AB, PostgreSQL repeat",
+  "started_at": "2026-12-28T15:26:29+08:00",
+  "corpus": "dalian-neusoft-movie-analysis",
+  "version": "P1-10MD-v2",
+  "chunk_count": 469,
+  "question_count": 45,
+  "embedding": "voyage-4",
+  "reranker": "rerank-3",
+  "generator": "not part of retrieval evaluation",
+  "candidate_k": 20,
+  "final_k": 5,
+  "rrf_k": 60,
+  "dense_strategy": "pgvector cosine distance",
+  "overall": {
+    "n": 45,
+    "dense_top20_rerank_top5": 0.8985185185185185,
+    "rrf_top20_rerank_top5": 0.9022222222222223
+  },
+  "single": {
+    "n": 26,
+    "dense_top20_rerank_top5": 0.9615384615384616,
+    "rrf_top20_rerank_top5": 0.9615384615384616
+  },
+  "multi": {
+    "n": 19,
+    "dense_top20_rerank_top5": 0.8122807017543859,
+    "rrf_top20_rerank_top5": 0.8210526315789474
+  },
+  "cross_document": {
+    "n": 7,
+    "dense_top20_rerank_top5": 0.7857142857142857,
+    "rrf_top20_rerank_top5": 0.8571428571428571
+  },
+  "finished_at": "2026-12-28T15:51:37+08:00"
+}

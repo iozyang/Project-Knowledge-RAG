@@ -36,7 +36,7 @@ E4_GENERATOR_MODEL = "qwen3.8-flash"
 
 
 generator = importlib.import_module(
-    "src.generation.4_qwen_flash_generator"
+    "src.generation.4_!_llm_generator"
 )
 
 
@@ -103,6 +103,7 @@ async def generate_one(
             await generator.generate_answer(
                 question=row["question"],
                 model=E4_GENERATOR_MODEL,
+                system_prompt=generator.G1_1_SYSTEM_PROMPT,
                 contexts=row.get(
                     "contexts",
                     [],

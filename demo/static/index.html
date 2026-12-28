@@ -1,193 +1,1439 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Project RAG Demo</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Project Knowledge RAG · 项目知识库</title>
+  <link rel="icon" href="data:,">
   <style>
-    :root { color-scheme: light dark; --bg:#f6f7f9; --panel:#fff; --text:#17191d; --muted:#6e737c; --line:rgba(20,24,30,.10); --chip:rgba(20,24,30,.055); --accent:#111827; --accentText:#fff; }
-    @media (prefers-color-scheme: dark) { :root { --bg:#0f1115; --panel:#181b21; --text:#f0f2f5; --muted:#9ba1aa; --line:rgba(255,255,255,.10); --chip:rgba(255,255,255,.07); --accent:#f4f5f7; --accentText:#111318; } }
+    :root {
+      color-scheme:dark;
+      --bg:#1e1e1e; --rail:#151515; --field:#2b2b2b; --popup:#272727; --hover:#ffffff0f;
+      --line:#ffffff15; --edge:#ffffff24; --fg:#f4f4f4; --sub:#c0c0c0; --dim:#999;
+      --accent:var(--fg); --tint:#ffffff11; --error:#ff9b90; --shadow:0 4px 18px #0000001a;
+      --side:260px; --evidence-width:400px; --width:760px; --gutter:28px;
+      font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    }
+    :root[data-theme="light"] {
+      color-scheme:light;
+      --bg:#fff; --rail:#f7f7f7; --field:#fff; --popup:#fff; --hover:#0000000e;
+      --line:#00000017; --edge:#00000026; --fg:#212121; --sub:#565656; --dim:#707070;
+      --tint:#0000000e; --error:#ac3230; --shadow:0 4px 22px #00000010;
+    }
     * { box-sizing:border-box; }
-    body { margin:0; min-height:100vh; font-family:Inter,"SF Pro Display","PingFang SC","Microsoft YaHei",system-ui,sans-serif; background:var(--bg); color:var(--text); }
-    .shell { width:min(1040px,calc(100% - 32px)); margin:0 auto; padding:56px 0 80px; }
-    .eyebrow { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin-bottom:12px; }
-    h1 { margin:0 0 10px; font-size:clamp(34px,5vw,54px); letter-spacing:-.045em; line-height:1.02; }
-    .subtitle { margin:0; color:var(--muted); line-height:1.7; max-width:780px; }
-    .pipeline { display:flex; flex-wrap:wrap; gap:8px; margin:18px 0 28px; }
-    .chip { font-size:12px; padding:7px 10px; border-radius:999px; background:var(--chip); border:1px solid var(--line); color:var(--muted); }
-    .panel { background:var(--panel); border:1px solid var(--line); border-radius:22px; overflow:hidden; }
-    .ask { padding:18px; }
-    textarea { width:100%; min-height:110px; resize:vertical; border:0; outline:0; background:transparent; color:var(--text); font:inherit; font-size:17px; line-height:1.65; padding:6px 4px 16px; }
-    .footer { display:flex; justify-content:space-between; align-items:center; gap:12px; padding-top:14px; border-top:1px solid var(--line); }
-    .examples { display:flex; flex-wrap:wrap; gap:8px; }
-    button { border:0; cursor:pointer; font:inherit; }
-    .ghost { color:var(--muted); background:var(--chip); border:1px solid var(--line); border-radius:999px; padding:7px 10px; font-size:12px; }
-    .primary { padding:10px 18px; border-radius:999px; background:var(--accent); color:var(--accentText); font-weight:650; min-width:92px; }
-    .primary:disabled { opacity:.5; cursor:wait; }
-    .status { min-height:20px; margin-top:12px; color:var(--muted); font-size:13px; }
-    .error { color:#c43b3b; }
-    #result { display:none; margin-top:20px; }
-    .section { padding:22px; }
-    .section + .section { border-top:1px solid var(--line); }
-    .section-title { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:12px; }
-    .answer { font-size:17px; line-height:1.85; white-space:pre-wrap; }
-    .trace { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; }
-    .metric { padding:13px 14px; border-radius:14px; background:var(--chip); border:1px solid var(--line); }
-    .metric-label { font-size:11px; color:var(--muted); margin-bottom:6px; }
-    .metric-value { font-size:14px; font-variant-numeric:tabular-nums; }
-    .sources { display:grid; gap:10px; }
-    details { background:var(--chip); border:1px solid var(--line); border-radius:15px; overflow:hidden; }
-    summary { cursor:pointer; padding:14px 15px; list-style:none; }
+    body,h1,h2,h3,p { margin:0; }
+    body { background:var(--bg); color:var(--fg); overflow:hidden; -webkit-font-smoothing:antialiased; }
+    [hidden] { display:none!important; }
+    textarea,input,button { font:inherit; color:inherit; border:0; background:none; padding:0; }
+    button,summary { cursor:pointer; -webkit-tap-highlight-color:transparent; }
+    button { display:inline-flex; align-items:center; justify-content:center; gap:9px; text-align:left; border-radius:9px; transition:color .15s,background .15s,border-color .15s; }
+    button:disabled { cursor:default; }
+    button:hover:not(:disabled),summary:hover { color:var(--fg); background:var(--hover); }
+    button:focus-visible,summary:focus-visible,input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    button:active:not(:disabled) { transform:scale(.98); }
+    svg { flex-shrink:0; display:block; }
+    .icon { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
+    .icon-btn { width:36px; height:36px; color:var(--sub); flex:none; }
+    .small { width:16px; height:16px; }
+    .muted { color:var(--dim); font-size:13px; }
+    .ellipsis { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .grow { flex:1; min-width:0; }
+    .row { display:flex; align-items:center; gap:10px; }
+    .flow { overflow:auto; scrollbar-width:thin; scrollbar-color:var(--edge) transparent; overscroll-behavior:contain; }
+    .wrap { width:min(var(--width),100% - 2 * var(--gutter)); margin-inline:auto; }
+    .app { display:flex; height:100vh; height:100dvh; }
+    /* Sidebar */
+    .sidebar { position:relative; width:var(--side); flex:none; background:var(--rail); display:flex; flex-direction:column; border-right:1px solid var(--line); }
+    .brand { height:72px; flex:none; display:flex; align-items:center; gap:4px; padding:0 10px 0 17px; }
+    .brand strong { font-size:16px; letter-spacing:-.35px; font-weight:650; white-space:nowrap; flex:none; }
+    .brand button { margin-left:auto; }
+    nav { padding:10px 13px 0; }
+    .nav-btn { width:100%; padding:0 13px; height:43px; font-size:14px; gap:13px; justify-content:flex-start; margin-bottom:3px; }
+    .nav-btn .icon { width:19px; height:19px; }
+    #newChat { background:var(--hover); margin-bottom:7px; }
+    #newChat:hover { background:var(--line); }
+    .recent { min-height:0; flex:1; position:relative; display:flex; flex-direction:column; padding:22px 11px 0; }
+    .recent h2 { color:var(--dim); font-size:13px; font-weight:500; margin:0 14px 8px; }
+    #recents { min-height:0; z-index:1; }
+    .no-chats { font-size:13px; color:var(--dim); padding:7px 14px; }
+    .chatlink { border-radius:9px; font-size:14px; padding:0 5px 0 0; margin:1px 0; display:flex; align-items:center; background:var(--rail); }
+    .chatlink.active,.chatlink:hover { background:color-mix(in srgb, var(--fg) 8%,var(--rail)); }
+    .chatlink .open-chat { padding:10px 0 10px 14px; display:block; }
+    .chatlink .open-chat:hover { background:transparent; }
+    .chatlink .icon-btn { width:29px; height:29px; opacity:0; }
+    .chatlink:hover .icon-btn,.chatlink:focus-within .icon-btn,.active .icon-btn { opacity:1; }
+    .account { margin:8px 13px 0; border-top:1px solid var(--line); padding:10px 0 max(10px,env(safe-area-inset-bottom)); }
+    .account button { width:100%; padding:8px; gap:11px; font-size:14px; }
+    .account small { display:block; color:var(--dim); font-size:12px; margin-top:1px; }
+    .account button > .icon { color:var(--sub); width:18px; }
+    /* A narrow visual boundary with a wider pointer target. */
+    .splitter { position:relative; flex:none; width:10px; margin-inline:-5px; z-index:3; cursor:col-resize; touch-action:none; outline:0; }
+    .splitter::before { content:""; position:absolute; inset:0 4px; background:var(--dim); opacity:0; transition:opacity .12s; }
+    .splitter:is(:hover,:focus-visible,.dragging)::before { opacity:.85; }
+    .splitter:focus-visible::before { background:var(--fg); }
+    .app.resizing,.app.resizing * { cursor:col-resize!important; user-select:none; }
+    .collapsed #leftSplit:not(.dragging),.app:not(.evidence-open) #rightSplit:not(.dragging) { display:none; }
+    #scrim,#openSide,#mobileNew { display:none; }
+    @media(min-width:801px) {
+      .collapsed .sidebar { display:none; }
+      .collapsed #openSide,.collapsed #mobileNew { display:inline-flex; }
+    }
+    /* Workspace and welcome screen */
+    main { display:flex; flex-direction:column; min-width:0; flex:1; position:relative; container:chat / inline-size; }
+    .topbar { flex:none; height:70px; display:flex; align-items:center; padding:0 23px 0 19px; gap:5px; }
+    .model { font-size:17px; font-weight:550; gap:7px; padding:7px 10px; min-width:0; letter-spacing:-.22px; }
+    .model svg { color:var(--dim); }
+    .theme-switch { margin-left:auto; flex:none; display:flex; align-items:center; gap:2px; padding:3px; border:1px solid var(--line); border-radius:22px; background:var(--rail); }
+    .theme-switch button { height:30px; padding:0 11px; gap:6px; border-radius:18px; color:var(--sub); font-size:13px; white-space:nowrap; }
+    .theme-switch button[aria-pressed="true"] { background:var(--field); color:var(--fg); font-weight:600; box-shadow:0 1px 4px #0002; }
+    #toggleEvidence svg { transform:scaleX(-1); }
+    #toggleEvidence[aria-expanded=true] { background:var(--hover); color:var(--fg); }
+    .stage { display:flex; flex-direction:column; min-height:0; flex:1; }
+    .empty .stage { overflow:auto; padding:20px 0 32px; }
+    .empty .stage::before,.empty .stage::after { content:""; flex:1 0 0; }
+    .empty .stage::after { flex-grow:1.32; }
+    .welcome { text-align:center; margin:0 auto 30px; flex:none; }
+    h1 { font-size:clamp(27px,2.5vw,34px); font-weight:600; letter-spacing:.02em; line-height:1.4; }
+    .prompts { display:flex; justify-content:center; align-items:center; gap:10px; margin:21px auto 0; flex-wrap:wrap; flex:none; }
+    .prompts button { gap:8px; font-size:14px; min-height:39px; padding:8px 15px; border:1px solid var(--edge); border-radius:30px; color:var(--sub); }
+    .prompts #shuffle { padding:8px; border:0; color:var(--dim); }
+    .prompts #shuffle:hover { color:var(--fg); }
+    main:not(.empty) :is(.welcome,.prompts),.empty #transcript { display:none; }
+    .composer-area { position:relative; flex:none; padding-top:12px; }
+    .empty .composer-area { padding-top:0; }
+    .composer { display:flex; flex-direction:column; background:var(--field); border:1px solid var(--edge); border-radius:25px; box-shadow:var(--shadow); padding:18px 15px 13px 19px; gap:11px; }
+    .composer:focus-within { border-color:color-mix(in srgb,var(--fg) 26%,transparent); }
+    #question { width:100%; outline:none; min-height:29px; max-height:min(24dvh,196px); resize:none; font-size:16px; line-height:26px; padding:0 5px 0 2px; }
+    #question::placeholder { color:var(--dim); }
+    .empty #question { min-height:52px; }
+    .toolbar { display:flex; align-items:center; gap:10px; }
+    .knowledge { height:34px; max-width:76%; min-width:0; padding:0 12px; border:1px solid var(--edge); border-radius:22px; gap:7px; font-size:13px; color:var(--sub); }
+    .knowledge .small { width:14px; }
+    .hint { font-size:12px; color:var(--dim); }
+    .send { width:37px; height:37px; border-radius:50%; color:var(--bg); background:var(--fg); }
+    .send svg { width:22px; height:22px; stroke-width:2.25; }
+    .send:hover:not(:disabled) { color:var(--bg); background:var(--sub); }
+    .send:disabled { opacity:.56; }
+    .disclaimer { flex:none; text-align:center; color:var(--dim); font-size:12px; padding:12px 8px max(14px,env(safe-area-inset-bottom)); }
+    /* Conversation */
+    #transcript { flex:1; min-height:0; }
+    #messages { padding:16px 0 8px; }
+    .turn { margin-bottom:36px; overflow-wrap:anywhere; }
+    .turn:last-child { margin-bottom:12px; }
+    .question { margin:0 0 26px auto; background:color-mix(in srgb,var(--fg) 8%,var(--bg)); padding:11px 18px; white-space:pre-wrap; width:fit-content; max-width:82%; line-height:1.75; border-radius:21px; font-size:16px; }
+    .answer { font-size:16px; line-height:1.9; white-space:pre-wrap; }
+    .text-list { margin:8px 0 12px; padding-inline-start:1.55em; }
+    .text-list li + li { margin-top:4px; }
+    code,.trace-query { font:.91em/1.6 Consolas,monospace; background:var(--hover); border-radius:5px; padding:2px 5px; }
+    pre { font:14px/1.65 Consolas,monospace; white-space:pre; padding:14px; background:var(--rail); border:1px solid var(--line); border-radius:12px; overflow:auto; }
+    .table-wrap { border:1px solid var(--line); border-radius:10px; margin:4px 0; }
+    table { width:100%; border-collapse:collapse; text-align:left; font-size:14px; white-space:normal; }
+    th,td { padding:8px 10px; vertical-align:top; min-width:6em; }
+    th { background:var(--hover); color:var(--fg); font-weight:600; }
+    td { border-top:1px solid var(--line); }
+    .raw-toggle { display:flex; margin:0 10px 9px auto; padding:4px 8px; color:var(--dim); font-size:12px; }
+    .cite { color:var(--accent); background:var(--tint); padding:1px 6px; border-radius:6px; font-size:12px; margin-inline:2px; vertical-align:2px; }
+    .cite[aria-current=true] { background:var(--fg); color:var(--bg); }
+    .actions { display:flex; flex-wrap:wrap; margin:11px 0 0 -7px; gap:3px; align-items:center; }
+    .actions button { height:31px; padding:0 8px; font-size:13px; color:var(--dim); gap:6px; }
+    .actions .icon { width:16px; height:16px; }
+    .actions .retry { color:var(--fg); border:1px solid var(--edge); margin-left:7px; }
+    .error { color:var(--error); }
+    .pending { display:flex; gap:9px; align-items:center; color:var(--sub); line-height:30px; }
+    .pending::before { content:""; border-radius:50%; width:8px; height:8px; background:var(--accent); animation:pulse 1s ease alternate infinite; }
+    @keyframes pulse { to { opacity:.36; transform:scale(.68); } }
+    #jump { position:absolute; left:50%; top:-36px; margin-left:-18px; border-radius:50%; border:1px solid var(--edge); background:var(--popup); box-shadow:var(--shadow); }
+    /* Details and settings */
+    dialog { width:min(500px,100% - 30px); border:1px solid var(--edge); color:var(--fg); background:var(--popup); box-shadow:0 25px 90px #0004; padding:0; border-radius:21px; max-height:82dvh; }
+    dialog[open] { display:flex; flex-direction:column; }
+    dialog.wide { width:min(660px,100% - 30px); }
+    dialog::backdrop { background:#0007; }
+    .dialog-head { padding:17px 16px 12px 24px; }
+    .dialog-head h2 { font-size:18px; font-weight:600; }
+    .dialog-body { padding:0 24px 22px; overflow-wrap:anywhere; }
+    .dialog-body p { color:var(--sub); font-size:14px; line-height:1.75; margin:6px 0 14px; }
+    .dialog-body h3 { font-size:13px; margin:14px 0 6px; color:var(--dim); font-weight:500; }
+    .info { display:flex; gap:14px; align-items:center; justify-content:space-between; padding:12px 0; font-size:14px; }
+    .info + .info { border-top:1px solid var(--line); }
+    .info span { color:var(--sub); flex:none; }
+    .info strong { font-weight:500; text-align:right; }
+    .dialog-body input[type=text] { padding:12px 14px; width:100%; border:1px solid var(--edge); border-radius:12px; margin:4px 0 10px; font-size:16px; }
+    .dialog-action { width:100%; justify-content:flex-start; padding:11px 10px; font-size:14px; }
+    .dialog-action .icon { width:18px; height:18px; }
+    .confirm { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+    .confirm button { padding:8px 15px; background:var(--hover); font-size:14px; }
+    .confirm .ok { background:var(--fg); color:var(--bg); }
+    .confirm .delete { color:white; background:#b84239; }
+    /* Source panel, independent of the transcript's scroll position. */
+    .evidence-panel { width:var(--evidence-width); flex:none; min-width:0; display:flex; flex-direction:column; background:var(--rail); border-left:1px solid var(--line); container:evidence / inline-size; }
+    .evidence-head { flex:none; height:70px; padding:0 14px 0 21px; }
+    .evidence-head h2 { font-size:17px; font-weight:600; }
+    .evidence-meta { padding:0 21px 17px; border-bottom:1px solid var(--line); }
+    #evidenceQuestion { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; font-size:14px; line-height:1.65; overflow-wrap:anywhere; }
+    #evidenceCount { margin-top:5px; font-size:12px; color:var(--dim); }
+    #sourceList { flex:1; min-height:0; padding:16px 15px max(24px,env(safe-area-inset-bottom)); overflow-wrap:anywhere; }
+    .source { background:var(--bg); border:1px solid var(--line); border-radius:13px; scroll-margin-top:16px; }
+    .source + .source { margin-top:10px; }
+    .source[open] { border-color:var(--edge); }
+    .source.selected { border-color:color-mix(in srgb,var(--fg) 48%,transparent); }
+    summary { padding:13px 14px; list-style:none; font-size:14px; border-radius:12px; }
     summary::-webkit-details-marker { display:none; }
-    .source-top { display:flex; justify-content:space-between; gap:16px; align-items:baseline; }
-    .source-name { font-size:14px; font-weight:650; overflow-wrap:anywhere; }
-    .score { flex:none; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
-    .heading { color:var(--muted); margin-top:5px; font-size:12px; line-height:1.5; }
-    .content { border-top:1px solid var(--line); padding:14px 15px 16px; color:var(--muted); font-size:13px; line-height:1.7; white-space:pre-wrap; max-height:260px; overflow:auto; }
-    @media(max-width:760px){ .shell{padding-top:34px}.trace{grid-template-columns:1fr 1fr}.examples{max-width:70%} }
+    summary b { padding:2px 6px; border-radius:5px; background:var(--tint); font-size:12px; font-weight:600; }
+    .source.selected summary b { color:var(--bg); background:var(--fg); }
+    .source-name { font-weight:600; line-height:1.45; }
+    .source-heading { display:block; color:var(--sub); margin-top:9px; line-height:1.6; font-size:12px; }
+    .source-score { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; color:var(--dim); margin-top:8px; font-size:12px; font-variant-numeric:tabular-nums; }
+    .source-used { color:var(--fg); }
+    details[open] summary svg { transform:rotate(180deg); }
+    .evidence { font-size:14px; color:var(--fg); border-top:1px solid var(--line); padding:14px; white-space:pre-wrap; line-height:1.8; }
+    .library-list { display:grid; gap:8px; }
+    .library-item { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:12px; border:1px solid var(--line); border-radius:12px; overflow-wrap:anywhere; }
+    .library-item strong { font-size:14px; font-weight:600; }
+    .library-item small { display:block; color:var(--dim); font-size:12px; }
+    .library-item button,.library-back { padding:5px 9px; font-size:13px; border:1px solid var(--edge); color:var(--sub); }
+    .library-back { margin-bottom:12px; }
+    .section-note { color:var(--dim); font-size:12px; padding:8px 14px 0; }
+    .clarification-label { display:block; margin-bottom:6px; color:var(--sub); font-size:13px; }
+    .evidence .table-wrap { margin:0 0 12px; }
+    .evidence .table-wrap:last-child { margin-bottom:0; }
+    @container evidence (max-width:310px) {
+      .evidence-head { padding:0 6px 0 13px; }
+      .evidence-meta { padding:0 13px 12px; }
+      #sourceList { padding:10px 7px 20px; }
+      summary,.evidence { padding:10px; }
+      summary .row { gap:6px; }
+      .source-name { font-size:13px; }
+      .pair-table,.pair-table tbody,.pair-table tr,.pair-table td { display:block; }
+      .pair-table tr:first-child { display:flex; background:var(--hover); padding:6px 9px; }
+      .pair-table th { min-width:0; padding:0; background:none; font-size:13px; }
+      .pair-table th + th::before { content:" / "; white-space:pre; color:var(--dim); }
+      .pair-table td { min-width:0; padding:7px 9px 0; color:var(--sub); font-size:12px; }
+      .pair-table td + td { padding:2px 9px 7px; border:0; color:var(--fg); font-size:13px; }
+    }
+    @container chat (max-width:560px) {
+      .topbar { padding-inline:9px; gap:1px; }
+      .topbar .theme-switch .icon,#help { display:none; }
+      .theme-switch button { padding:0 9px; }
+      .wrap { --gutter:16px; }
+      .welcome h1 { font-size:24px; }
+    }
+    #toast { position:fixed; left:50%; transform:translateX(-50%); bottom:max(24px,env(safe-area-inset-bottom)); max-width:88vw; font-size:14px; padding:10px 17px; background:var(--fg); color:var(--bg); border-radius:20px; box-shadow:var(--shadow); z-index:8; }
+    @media(max-width:1070px) { :root { --gutter:22px; } .prompts { gap:7px; } .prompts button { font-size:13px; padding-inline:12px; } }
+    @media(max-width:800px) {
+      :root { --gutter:18px; }
+      .sidebar,.splitter { display:none; }
+      .sidebar { width:min(290px,85vw); }
+      .mobile-open .sidebar { display:flex; position:fixed; inset:0 auto 0 0; z-index:5; }
+      .evidence-panel { position:fixed; inset:0 0 0 auto; width:min(440px,94vw); z-index:5; }
+      .evidence-head { height:58px; }
+      .mobile-open #scrim,.evidence-open #scrim { display:block; position:fixed; inset:0; background:#0008; z-index:4; border-radius:0; }
+      #openSide,#mobileNew { display:inline-flex; }
+      .topbar { padding:0 10px; height:58px; gap:0; }
+      .model { font-size:16px; padding-inline:7px; }
+      .mobile-hide { display:none; }
+      .chatlink .icon-btn { opacity:1; }
+      .brand { height:60px; }
+      .welcome { margin-bottom:24px; }
+      .disclaimer { font-size:11px; padding:10px 6px max(10px,env(safe-area-inset-bottom)); }
+    }
+    @media(max-width:560px) {
+      .library-item > .grow { flex-basis:100%; }
+      .theme-switch button { padding:0 9px; }
+      .theme-switch .icon { display:none; }
+      h1 { font-size:24px; }
+      .empty .prompts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; max-width:330px; margin-top:16px; }
+      .prompts button { font-size:13px; padding:8px; min-height:36px; }
+      .prompts #shuffle { border:1px solid var(--line); }
+      .composer { padding:14px 12px 11px 15px; border-radius:22px; gap:6px; }
+      .question { margin-bottom:20px; }
+      .dialog-body { padding:0 17px 17px; }
+      .dialog-head { padding:13px 12px 10px 17px; }
+    }
+    @media(max-height:640px) { .welcome { margin-bottom:16px; } }
+    @media(max-height:475px) { .disclaimer { display:none; } .empty .stage { padding-top:4px; } }
+    @media(prefers-reduced-motion:reduce) { *,*::before { animation:none!important; transition:none!important; } }
   </style>
 </head>
 <body>
-  <main class="shell">
-    <div class="eyebrow">Project Knowledge RAG</div>
-    <h1>Ask the project.</h1>
-    <p class="subtitle">基于一个项目知识库的单轮问答 Web Demo</p>
-    <div id="pipeline" class="pipeline">
-      <span class="chip">Heading-aware 500/100</span>
-      <span class="chip">BM25 Top20</span>
-      <span class="chip">Dense Top20</span>
-      <span class="chip">RRF Top20</span>
-      <span class="chip">Rerank Top5</span>
-      <span class="chip">Grounded System Prompt</span>
-    </div>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
+    <defs>
+      <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+      <symbol id="i-new" viewBox="0 0 24 24"><path d="M12 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-6M10 14l.7-3.5 8-8a2 2 0 0 1 2.8 2.8l-8 8L10 14Z"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M9.6 3.5 10 2h4l.55 2.1 2.5 1.45 2.1-.55 2 3.46-1.55 1.6v3.88l1.55 1.6-2 3.46-2.1-.55-2.5 1.45L14 22h-4l-.55-2.1-2.5-1.45-2.1.55-2-3.46 1.55-1.6v-3.88l-1.55-1.6 2-3.46 2.1.55 2.5-1.45Z"/><circle cx="12" cy="12" r="3.4"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 1 1 4.3 2.3c-.9.5-1.6.95-1.6 2.2M12 17h.01"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-3.3-2.1-6.6-2.1-10-1v14c3.4-1.1 6.7-1.1 10 1 3.3-2.1 6.6-2.1 10-1V5c-3.4-1.1-6.7-1.1-10 1Zm0 0v14"/></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+      <symbol id="i-bottom" viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor"/></symbol>
+      <symbol id="i-reload" viewBox="0 0 24 24"><path d="M3.5 10A8.5 8.5 0 0 1 18 6l2 2m0-5v5h-5M20.5 14A8.5 8.5 0 0 1 6 18l-2-2m0 5v-5h5"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5v-.5A1.5 1.5 0 0 0 13.5 3H5a2 2 0 0 0-2 2v8.5A1.5 1.5 0 0 0 4.5 15H5"/></symbol>
+      <symbol id="i-trace" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><path stroke-width="3" d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1.2 14a1 1 0 0 0 1 1h9.6a1 1 0 0 0 1-1L19 6M10 10v7m4-7v7"/></symbol>
+    </defs>
+  </svg>
 
-    <section class="panel ask">
-      <textarea id="question" placeholder="例如：这个项目的数据从 PySpark 到前端经过了哪些环节？"></textarea>
-      <div class="footer">
-        <div class="examples">
-          <button class="ghost" data-q="这个项目是什么？">这个项目是什么（归纳整理回答）</button>
-          <button class="ghost" data-q="推荐部分怎么做的？">推荐部分怎么做的（拒答）</button>
-          <button class="ghost" data-q="有没有登录页面？">有没有登录页面（明确有）</button>
+  <div class="app" id="app">
+    <button id="scrim" aria-label="关闭侧栏" tabindex="-1"></button>
+    <aside class="sidebar" id="sidebar" aria-label="对话导航">
+      <div class="brand">
+        <strong>Project Knowledge RAG</strong>
+        <button class="icon-btn" id="closeSide" aria-label="收起侧栏" title="收起侧栏"><svg class="icon"><use href="#i-panel"/></svg></button>
+      </div>
+      <nav>
+        <button class="nav-btn" id="newChat"><svg class="icon"><use href="#i-new"/></svg>新对话</button>
+      </nav>
+      <section class="recent">
+        <h2>最近对话</h2>
+        <div class="flow" id="recents"></div>
+      </section>
+      <div class="account">
+        <button id="settings" aria-label="本地对话设置">
+          <span class="grow">对话设置<small id="saveStatus">对话仅保存在本浏览器</small></span>
+          <svg class="icon"><use href="#i-settings"/></svg>
+        </button>
+      </div>
+    </aside>
+    <div class="splitter" id="leftSplit" role="separator" tabindex="0" aria-orientation="vertical"
+         aria-controls="sidebar" aria-label="调整对话侧栏宽度" title="拖动调整宽度，双击恢复默认"></div>
+
+    <main id="main" class="empty">
+      <header class="topbar">
+        <button class="icon-btn" id="openSide" title="展开侧栏" aria-label="展开侧栏"><svg class="icon"><use href="#i-panel"/></svg></button>
+        <button class="model" id="model" title="查看模型配置" aria-haspopup="dialog">
+          <span class="ellipsis" id="modelLabel">生成模型</span><svg class="icon small"><use href="#i-down"/></svg>
+        </button>
+        <div class="theme-switch" id="theme" role="group" aria-label="切换主题">
+          <button type="button" data-mode="light" aria-label="浅色模式" aria-pressed="false">
+            <svg class="icon small" aria-hidden="true"><use href="#i-sun"/></svg>浅色
+          </button>
+          <button type="button" data-mode="dark" aria-label="深色模式" aria-pressed="true">
+            <svg class="icon small" aria-hidden="true"><use href="#i-moon"/></svg>深色
+          </button>
         </div>
-        <button id="askBtn" class="primary">Ask</button>
+        <button class="icon-btn" id="toggleEvidence" title="展开证据侧栏" aria-label="展开证据侧栏" aria-controls="evidencePanel" aria-expanded="false" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-panel"/></svg>
+        </button>
+        <button class="icon-btn mobile-hide" id="help" title="使用帮助" aria-label="使用帮助"><svg class="icon"><use href="#i-help"/></svg></button>
+        <button class="icon-btn" id="mobileNew" title="新对话" aria-label="新对话"><svg class="icon"><use href="#i-new"/></svg></button>
+      </header>
+      <div class="stage flow">
+        <div class="welcome">
+          <h1>想了解项目的哪一部分？</h1>
+        </div>
+        <section class="flow" id="transcript" aria-label="当前对话">
+          <div class="wrap" id="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+        </section>
+        <div class="wrap composer-area">
+          <button id="jump" class="icon-btn" title="回到最新消息" aria-label="回到最新消息" hidden><svg class="icon"><use href="#i-bottom"/></svg></button>
+          <form class="composer" id="composer">
+            <textarea id="question" class="flow" aria-label="问题" rows="1" maxlength="1000" placeholder="向项目知识库提问…"></textarea>
+            <div class="toolbar">
+              <button type="button" id="knowledge" class="knowledge" title="查看知识库与检索配置" aria-haspopup="dialog">
+                <span id="knowledgeLabel" class="ellipsis">项目知识库</span><svg class="icon small"><use href="#i-down"/></svg>
+              </button>
+              <div class="grow"></div><span id="counter" class="hint" hidden></span>
+              <button id="send" class="send" type="submit" title="发送" aria-label="发送" disabled><svg class="icon"><use href="#i-up"/></svg></button>
+            </div>
+          </form>
+        </div>
+        <div class="prompts wrap" id="prompts" aria-label="试试这些问题"></div>
       </div>
-      <div id="status" class="status"></div>
-    </section>
-
-    <section id="result" class="panel">
-      <div class="section">
-        <div class="section-title">Answer</div>
-        <div id="answer" class="answer"></div>
+      <footer class="disclaimer">回答由 AI 基于项目文档生成。</footer>
+    </main>
+    <div class="splitter" id="rightSplit" role="separator" tabindex="0" aria-orientation="vertical"
+         aria-controls="evidencePanel" aria-label="调整证据侧栏宽度" title="拖动调整宽度，双击恢复默认"></div>
+    <aside class="evidence-panel" id="evidencePanel" aria-label="检索证据" hidden>
+      <div class="evidence-head row">
+        <h2 class="grow">检索证据</h2>
+        <button class="icon-btn" id="closeEvidence" title="收起证据侧栏" aria-label="收起证据侧栏">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+        </button>
       </div>
-      <div class="section">
-        <div class="section-title">Trace</div>
-        <div id="trace" class="trace"></div>
+      <div class="evidence-meta">
+        <p id="evidenceQuestion"></p>
+        <p id="evidenceCount"></p>
       </div>
-      <div class="section">
-        <div class="section-title">Retrieved Sources</div>
-        <div id="sources" class="sources"></div>
-      </div>
-    </section>
-  </main>
-
+      <div class="flow" id="sourceList"></div>
+    </aside>
+  </div>
+  <dialog id="dialog" aria-labelledby="dialogTitle">
+    <div class="dialog-head row">
+      <h2 id="dialogTitle" class="grow ellipsis"></h2>
+      <button class="icon-btn" id="closeDialog" aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="dialog-body flow" id="dialogBody"></div>
+  </dialog>
+  <div id="toast" hidden role="status"></div>
   <script>
-    const $ = s => document.querySelector(s);
-    const q = $("#question"), btn = $("#askBtn"), status = $("#status");
-    const result = $("#result"), answer = $("#answer"), trace = $("#trace"), sources = $("#sources");
+    'use strict';
+    const $ = selector => document.querySelector(selector);
+    const app = $('#app'), main = $('#main'), q = $('#question'), send = $('#send');
+    const transcript = $('#transcript'), messages = $('#messages');
+    const evidencePanel = $('#evidencePanel'), sourceList = $('#sourceList');
+    const evidenceButton = $('#toggleEvidence');
+    const dialog = $('#dialog'), body = $('#dialogBody');
+    const mobile = matchMedia('(max-width:800px)');
+    const NS = 'project-rag:', CHAT = NS + 'chat:';
+    const pending = new Map(), drafts = new Map();
+    let chats = [], current = null, config = null, toastTimer;
+    let catalog = null, pickedCorpus = null, dialogRevision = 0;
+    let evidenceTurn = null, selectedSource = null;
 
-    fetch("/api/health").then(res => res.ok ? res.json() : null).then(config => {
-      if (!config) return;
-      for (const model of [config.embedding_model, config.rerank_model, config.generator]) {
-        if (!model) continue;
-        const chip = document.createElement("span");
-        chip.className = "chip";
-        chip.textContent = model;
-        $("#pipeline").append(chip);
-      }
-    }).catch(() => {});
-
-    document.querySelectorAll("[data-q]").forEach(el => {
-      el.onclick = () => { q.value = el.dataset.q; q.focus(); };
-    });
-
-    q.addEventListener("keydown", e => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") ask();
-    });
-
-    btn.onclick = ask;
-
-    function metric(label, value) {
-      const box = document.createElement("div");
-      box.className = "metric";
-      const l = document.createElement("div");
-      l.className = "metric-label";
-      l.textContent = label;
-      const v = document.createElement("div");
-      v.className = "metric-value";
-      v.textContent = value;
-      box.append(l, v);
-      return box;
+    function node(tag, cls, text) {
+      const el = document.createElement(tag);
+      if (cls) el.className = cls;
+      if (text != null) el.textContent = text;
+      return el;
+    }
+    function svg(tag, attributes) {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, value);
+      return el;
+    }
+    function icon(name, cls = 'icon') {
+      const el = svg('svg', {class:cls, 'aria-hidden':'true'});
+      el.append(svg('use', {href:'#i-' + name}));
+      return el;
+    }
+    function button(name, label, action, cls = 'icon-btn', visible = false) {
+      const el = node('button', cls);
+      el.type = 'button';
+      el.title = label;
+      el.setAttribute('aria-label', label);
+      if (name) el.append(icon(name));
+      if (visible) el.append(node('span', 'ellipsis', label));
+      el.onclick = action;
+      return el;
+    }
+    function toast(text) {
+      const el = $('#toast');
+      el.textContent = text;
+      el.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.hidden = true, 2700);
     }
 
-    function sourceCard(s) {
-      const d = document.createElement("details");
-      const sum = document.createElement("summary");
-      const top = document.createElement("div");
-      top.className = "source-top";
-      const name = document.createElement("div");
-      name.className = "source-name";
-      name.textContent = `[${s.source_id}] ${s.source}`;
-      const score = document.createElement("div");
-      score.className = "score";
-      score.textContent = Number(s.rerank_score).toFixed(6);
-      top.append(name, score);
-      const h = document.createElement("div");
-      h.className = "heading";
-      h.textContent = s.heading || "—";
-      sum.append(top, h);
-      const c = document.createElement("div");
-      c.className = "content";
-      c.textContent = s.content;
-      d.append(sum, c);
-      return d;
+    // Conversation records stay in this browser. Only completed turns form the API history.
+    function preference(key, fallback) {
+      try { return localStorage.getItem(NS + key) ?? fallback; } catch { return fallback; }
     }
-
-    async function ask() {
-      const question = q.value.trim();
-      if (!question) return;
-
-      btn.disabled = true;
-      result.style.display = "none";
-      status.className = "status";
-      status.textContent = "Retrieving → Reranking → Generating…";
-
+    function savePreference(key, value) {
+      try { localStorage.setItem(NS + key, value); } catch { toast('浏览器不允许保存设置'); }
+    }
+    function storageWarning() {
+      $('#saveStatus').textContent = '部分记录仅在当前页面可用';
+      toast('本地存储不可用或空间不足，请先备份重要对话。');
+    }
+    function loadChats() {
       try {
-        const res = await fetch("/api/ask", {
-          method: "POST",
-          headers: {"Content-Type":"application/json"},
-          body: JSON.stringify({question})
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Request failed");
-
-        answer.textContent = data.answer;
-        trace.replaceChildren(
-          metric("Retrieval", `${Math.round(data.trace.retrieval_ms)} ms`),
-          metric("Generation", `${Math.round(data.trace.generation_ms)} ms`),
-          metric("Total", `${Math.round(data.trace.total_ms)} ms`),
-          metric("Tokens", data.trace.tokens ?? "—"),
-          metric("JSON Parse", data.trace.parse_success ? "PASS" : "FAIL")
-        );
-        sources.replaceChildren(...data.sources.map(sourceCard));
-        result.style.display = "block";
-        status.textContent = `Citations: ${data.citations.length ? data.citations.join(", ") : "none"}`;
-      } catch (e) {
-        status.className = "status error";
-        status.textContent = e.message;
-      } finally {
-        btn.disabled = false;
+        for (const key of Object.keys(localStorage)) {
+          if (!key.startsWith(CHAT)) continue;
+          try {
+            const chat = JSON.parse(localStorage.getItem(key));
+            if (chat && CHAT + chat.id === key && Array.isArray(chat.turns) && chat.turns.length) chats.push(chat);
+          } catch { storageWarning(); }
+        }
+        current = chats.find(c => c.id === sessionStorage.getItem(NS + 'open')) || null;
+      } catch { storageWarning(); }
+    }
+    function save(chat) {
+      try { localStorage.setItem(CHAT + chat.id, JSON.stringify(chat)); }
+      catch { storageWarning(); }
+    }
+    function rememberCurrent() {
+      try { sessionStorage.setItem(NS + 'open', current?.id || ''); } catch {}
+    }
+    function renderSidebar() {
+      chats.sort((a,b) => b.updated - a.updated);
+      const list = $('#recents');
+      list.replaceChildren();
+      if (!chats.length) list.append(node('p','no-chats','暂无对话记录'));
+      for (const chat of chats) {
+        const entry = node('div', 'chatlink' + (current === chat ? ' active' : ''));
+        const open = button(null, chat.title, () => selectChat(chat), 'grow ellipsis open-chat');
+        open.textContent = chat.title;
+        if (current === chat) open.setAttribute('aria-current','page');
+        entry.append(open,button('more', '管理对话', () => manage(chat)));
+        list.append(entry);
       }
     }
+    // Store preferred widths separately from the widths that fit this viewport.
+    const panels = {
+      left: {initial:260, min:250, handle:$('#leftSplit'), element:$('#sidebar'), css:'--side', sign:1},
+      right:{initial:400, min:200, handle:$('#rightSplit'), element:evidencePanel, css:'--evidence-width', sign:-1}
+    };
+    const leftCollapseEdge = 8;
+    for (const [name,panel] of Object.entries(panels)) {
+      panel.max = panel.initial * 2;
+      panel.key = name + 'Width';
+      const stored = Number(preference(panel.key, panel.initial));
+      panel.width = stored >= panel.min && stored <= panel.max ? stored : panel.initial;
+      panel.handle.setAttribute('aria-valuemin',panel.min);
+    }
+    let drag = null;
+    function panelSpace() {
+      const width = app.clientWidth;
+      return Math.max(panels.left.min + panels.right.min, width - Math.min(480, Math.floor(width * .46)));
+    }
+    function sizePanel(panel, width, otherWidth) {
+      app.style.setProperty(panel.css, width + 'px');
+      panel.handle.setAttribute('aria-valuenow',width);
+      panel.handle.setAttribute('aria-valuetext',width + ' 像素');
+      panel.handle.setAttribute('aria-valuemax',Math.min(panel.max,panelSpace()-otherWidth));
+    }
+    function layoutPanels() {
+      if (mobile.matches || drag) return;
+      const room = panelSpace();
+      const {left,right} = panels;
+      let a = app.classList.contains('collapsed') ? 0 : Math.min(room,left.width);
+      let b = evidencePanel.hidden ? 0 : Math.min(room,right.width);
+      if (a + b > room) {
+        a = Math.min(room-right.min,Math.max(left.min,Math.round(room*a/(a+b))));
+        b = room-a;
+      }
+      sizePanel(left,a || left.width,b);
+      sizePanel(right,b || right.width,a);
+    }
+    function setPanelOpen(panel, open) {
+      if (panel === panels.left) {
+        if (mobile.matches) app.classList.toggle('mobile-open', open);
+        else app.classList.toggle('collapsed', !open);
+      } else {
+        evidencePanel.hidden = !open;
+        app.classList.toggle('evidence-open',open);
+        evidenceButton.setAttribute('aria-expanded',String(open));
+        evidenceButton.title = open ? '收起证据侧栏' : '展开证据侧栏';
+        evidenceButton.setAttribute('aria-label',evidenceButton.title);
+        highlightCitation();
+      }
+      main.inert = mobile.matches && (app.classList.contains('mobile-open') || !evidencePanel.hidden);
+      layoutPanels();
+    }
+    function closeMobile() {
+      app.classList.remove('mobile-open');
+      main.inert = mobile.matches && !evidencePanel.hidden;
+    }
+    function resizePanel(panel, width, otherWidth, collapse) {
+      if (collapse) {
+        if (panel.element.offsetWidth) setPanelOpen(panel,false);
+        return 0;
+      }
+      const limit = Math.min(panel.max, panelSpace()-otherWidth);
+      const next = Math.min(Math.max(panel.min,Math.round(width)),limit);
+      if (!panel.element.offsetWidth) setPanelOpen(panel,true);
+      sizePanel(panel,next,otherWidth);
+      return next;
+    }
+    function rememberResize(panel, width) {
+      if (width) {
+        panel.width = width;
+        savePreference(panel.key,width);
+        const other = panel === panels.left ? panels.right : panels.left;
+        other.handle.setAttribute('aria-valuemax',Math.min(other.max,panelSpace()-width));
+      } else {
+        const opener = panel === panels.left ? $('#openSide') : evidenceButton;
+        opener.focus({preventScroll:true});
+      }
+    }
+    function finishResize(cancel = false) {
+      if (!drag) return;
+      const {panel,pointerId,width,initial,otherWidth} = drag;
+      drag = null;
+      app.classList.remove('resizing');
+      panel.handle.classList.remove('dragging');
+      if (panel.handle.hasPointerCapture(pointerId)) panel.handle.releasePointerCapture(pointerId);
+      if (cancel) {
+        setPanelOpen(panel,true);
+        sizePanel(panel,initial,otherWidth);
+      } else if (width !== initial) rememberResize(panel,width);
+      if (!width && !cancel) layoutPanels();
+      updateInput();
+    }
+    for (const panel of Object.values(panels)) {
+      const {handle,element,sign} = panel;
+      const other = panel === panels.left ? panels.right : panels.left;
+      handle.onpointerdown = e => {
+        if (mobile.matches || drag || !e.isPrimary || e.button !== 0) return;
+        e.preventDefault();
+        const initial = element.offsetWidth;
+        drag = {panel, initial, width:initial, x:e.clientX, pointerId:e.pointerId, follow:isNearEnd(),
+                otherWidth:other.element.offsetWidth};
+        handle.setPointerCapture(e.pointerId);
+        handle.classList.add('dragging');
+        app.classList.add('resizing');
+      };
+      handle.onpointermove = e => {
+        if (drag?.pointerId !== e.pointerId || drag.panel !== panel) return;
+        const width = drag.initial + sign*(e.clientX-drag.x);
+        const collapse = panel === panels.left
+          ? e.clientX - app.getBoundingClientRect().left <= leftCollapseEdge ||
+            (drag.width === 0 && width < panel.min)
+          : width < panel.min;
+        drag.width = resizePanel(panel,width,drag.otherWidth,collapse);
+        if (drag.follow) scrollEnd();
+      };
+      handle.onpointerup = e => { if (drag?.pointerId === e.pointerId) finishResize(); };
+      handle.onpointercancel = handle.onlostpointercapture = () => finishResize(true);
+      handle.ondblclick = () => {
+        panel.width = panel.initial;
+        savePreference(panel.key,panel.width);
+        layoutPanels();
+      };
+      handle.onkeydown = e => {
+        const step = sign * (e.shiftKey ? 32 : 8);
+        const widths = {ArrowLeft:element.offsetWidth-step, ArrowRight:element.offsetWidth+step,
+                        Home:panel.min, End:panel.max, Enter:0};
+        if (!Object.hasOwn(widths,e.key) || drag) return;
+        e.preventDefault();
+        const targetWidth = widths[e.key];
+        const collapse = e.key === 'Enter' || (panel === panels.right && targetWidth < panel.min);
+        const width = resizePanel(panel,targetWidth,other.element.offsetWidth,collapse);
+        rememberResize(panel,width);
+      };
+    }
+    window.addEventListener('blur',() => finishResize(true));
+    window.addEventListener('resize',() => {
+      finishResize(true);
+      layoutPanels();
+    });
+    new ResizeObserver(() => {
+      q.style.height = 'auto';
+      q.style.height = q.scrollHeight + 'px';
+      updateJump();
+    }).observe(main);
+    function selectChat(chat) {
+      dialog.close();
+      closeMobile();
+      closeEvidence(true);
+      if (current) drafts.set(current.id, q.value);
+      current = chat;
+      rememberCurrent();
+      q.value = drafts.get(chat?.id) || '';
+      document.title = chat ? chat.title + ' · Project Knowledge RAG' : 'Project Knowledge RAG · 项目知识库';
+      main.classList.toggle('empty', !chat);
+      renderSidebar();
+      messages.replaceChildren();
+      if (chat) for (const turn of chat.turns) messages.append(renderTurn(turn, chat));
+      updateEvidenceButton();
+      updateKnowledgeLabel();
+      updateInput();
+      scrollEnd();
+      if (!mobile.matches) q.focus({preventScroll:true});
+    }
+    function newChat() {
+      selectChat(null);
+      q.focus();
+    }
+    $('#newChat').onclick = $('#mobileNew').onclick = newChat;
+    $('#closeSide').onclick = () => {
+      setPanelOpen(panels.left,false);
+      $('#openSide').focus();
+    };
+    $('#openSide').onclick = () => {
+      setPanelOpen(panels.left,true);
+      $('#closeSide').focus();
+    };
+    $('#scrim').onclick = () => evidencePanel.hidden ? $('#closeSide').click() : closeEvidence();
+    mobile.addEventListener('change',closeMobile);
+
+    // Both modal panels and message text use DOM text nodes for server-provided content.
+    function show(title, wide = false) {
+      dialogRevision += 1;
+      $('#dialogTitle').textContent = title;
+      body.replaceChildren();
+      dialog.classList.toggle('wide',wide);
+      if (!dialog.open) dialog.showModal();
+      body.scrollTop = 0;
+      $('#closeDialog').focus();
+    }
+    $('#closeDialog').onclick = () => dialog.close();
+    dialog.onclick = event => {
+      if (event.target !== dialog) return;
+      const box = dialog.getBoundingClientRect();
+      if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+    };
+    function info(label, value) {
+      const row = node('div','info');
+      row.append(node('span','',label),node('strong','',value ?? '—'));
+      body.append(row);
+    }
+    function option(name, text, fn, danger = false) {
+      const action = button(name, text, fn, 'dialog-action' + (danger ? ' error' : ''), true);
+      body.append(action);
+      return action;
+    }
+    function textInput(placeholder) {
+      const input = node('input');
+      input.type = 'text';
+      input.placeholder = placeholder;
+      input.setAttribute('aria-label',placeholder);
+      body.append(input);
+      input.focus();
+      return input;
+    }
+    function confirmButtons(text, fn, danger = false) {
+      const row = node('div','confirm');
+      row.append(button(null,'取消',() => dialog.close(),'',true),
+                 button(null,text,fn,danger ? 'delete' : 'ok',true));
+      body.append(row);
+    }
+    function removeChats(items) {
+      show(items.length === 1 ? '删除对话？' : '清空全部对话？');
+      body.append(node('p','', '所选对话将从本浏览器删除，此操作无法撤销。'));
+      confirmButtons('删除',() => {
+        dialog.close();
+        for (const chat of items) {
+          pending.get(chat.id)?.controller.abort();
+          drafts.delete(chat.id);
+          try { localStorage.removeItem(CHAT + chat.id); } catch { storageWarning(); }
+        }
+        chats = chats.filter(c => !items.includes(c));
+        if (items.includes(current)) newChat();
+        else renderSidebar();
+      },true);
+    }
+    function manage(chat) {
+      show(chat.title);
+      option('new','重命名',() => {
+        show('重命名对话');
+        const input = textInput('对话标题');
+        input.maxLength = 80;
+        input.value = chat.title;
+        input.select();
+        function rename() {
+          if (!input.value.trim()) return input.focus();
+          chat.title = input.value.trim();
+          save(chat);
+          renderSidebar();
+          if (current === chat) document.title = chat.title + ' · Project Knowledge RAG';
+          dialog.close();
+        }
+        input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) rename(); };
+        confirmButtons('保存',rename);
+      });
+      option('trash','删除对话',() => removeChats([chat]),true);
+    }
+    const themeButtons = document.querySelectorAll('#theme [data-mode]');
+    function applyTheme(theme) {
+      const mode = theme === 'light' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = mode;
+      for (const button of themeButtons) {
+        button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+      }
+    }
+    for (const button of themeButtons) {
+      button.onclick = () => {
+        applyTheme(button.dataset.mode);
+        savePreference('theme', button.dataset.mode);
+      };
+    }
+    $('#settings').onclick = () => {
+      show('本地对话设置');
+      body.append(node('p','','对话和检索证据保存在当前浏览器。切换设备或清除浏览器数据后无法恢复。'));
+      option('help','使用帮助',help);
+      if (chats.length) option('trash','清空全部对话',() => removeChats([...chats]),true);
+    };
+    function help() {
+      show('使用帮助');
+      body.append(node('p','','点击来源编号可在右侧核对证据。拖动左右分界线调整宽度，窄于最小宽度时收起，双击分界线恢复默认宽度。聚焦分界线后也可用左右方向键调整。'));
+      info('发送问题','Enter');
+      info('输入换行','Shift + Enter');
+      info('新对话','Ctrl / ⌘ + Shift + O');
+      info('关闭面板','Esc');
+    }
+    $('#help').onclick = help;
+    document.addEventListener('keydown', e => {
+      if (e.isComposing || dialog.open) return;
+      if (e.key === 'Escape') {
+        if (drag) finishResize(true);
+        else if (!evidencePanel.hidden) closeEvidence();
+        else if (app.classList.contains('mobile-open')) $('#closeSide').click();
+      }
+      if (!e.metaKey && !e.ctrlKey) return;
+      if (e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); newChat(); }
+    });
+
+    function displayName(id) {
+      if (!id) return '生成模型';
+      return id.replace(/-\d{4,8}$/,'').replace(/^deepseek-/i,'DeepSeek ').replace(/-/g,' ')
+               .replace(/\b(v\d|flash|pro|lite)\b/gi,s => s[0].toUpperCase() + s.slice(1));
+    }
+    async function loadConfig() {
+      try {
+        const res = await fetch('/api/health', {cache:'no-store'});
+        if (!res.ok) throw new Error();
+        config = await res.json();
+        $('#modelLabel').textContent = displayName(config.generator);
+      } catch {
+        config = null;
+        $('#modelLabel').textContent = '服务未连接';
+      }
+    }
+    function showConfig(models) {
+      show(models ? '模型配置' : '项目知识库');
+      if (!config) {
+        body.append(node('p','','暂时无法获取服务信息。'));
+        option('reload','重新连接',async () => { await loadConfig(); if (dialog.open) showConfig(models); });
+      } else if (models) {
+        info('回答生成', config.generator);
+        if (config.query_rewrite) info('查询改写', config.generator);
+        info('向量化', config.embedding_model);
+        info('重排', config.rerank_model);
+      } else {
+        info('数据来源', config.storage === 'postgresql' ? 'PostgreSQL · pgvector' : '本地文件缓存');
+        info('对话上下文', config.query_rewrite ? '最近 ' + config.max_history_turns + ' 轮有效问答' : '单轮问答');
+        info('文档分块','Heading-aware · 500 / 100');
+        body.append(node('h3','','检索流程'),node('p','',config.retrieval),
+                    node('p','','回答以本轮检索到的文档为依据。历史问答用于补全追问中的对象和指代。'));
+        option('settings','查看模型配置',() => showConfig(true));
+      }
+    }
+    $('#model').onclick = () => showConfig(true);
+    function corpusLabel(corpus) {
+      const names = {
+        'dalian-neusoft-movie-analysis': '电影分析项目',
+        'project-knowledge-rag': 'RAG 项目'
+      };
+      return names[corpus.name] || corpus.name;
+    }
+    function selectedCorpus() {
+      if (current) return current.corpus || null;
+      return pickedCorpus || catalog?.find(corpus => corpus.id === config?.default_corpus_id) || null;
+    }
+    function updateKnowledgeLabel() {
+      const corpus = selectedCorpus();
+      const label = corpus ? corpusLabel(corpus) + ' · ' + corpus.version : '项目知识库';
+      $('#knowledgeLabel').textContent = label;
+      $('#knowledge').title = label + '，查看或选择知识库';
+      if (!current) prompts();
+    }
+    async function libraryFetch(path) {
+      const response = await fetch(path, {cache:'no-store'});
+      if (!response.ok) {
+        const error = new Error('无法读取知识库，请检查当前服务。');
+        error.status = response.status;
+        throw error;
+      }
+      return response.json();
+    }
+    async function loadCatalog() {
+      if (!config?.default_corpus_id) return [];
+      const result = await libraryFetch('/api/corpora');
+      catalog = result.corpora;
+      updateKnowledgeLabel();
+      return catalog;
+    }
+    function useCorpus(corpus) {
+      if (current && !current.corpus) {
+        current.corpus = corpus;
+        save(current);
+      } else if (current?.corpus.id !== corpus.id) {
+        pickedCorpus = corpus;
+        if (current) newChat();
+      }
+      dialog.close();
+      updateKnowledgeLabel();
+    }
+    function libraryRow(title, description) {
+      const row = node('div','library-item');
+      const label = node('div','grow');
+      label.append(node('strong','',title),node('small','',description));
+      row.append(label);
+      return row;
+    }
+    async function showLibrary() {
+      if (!config) await loadConfig();
+      if (!config?.default_corpus_id) {
+        showConfig(false);
+        return;
+      }
+      show('项目知识库',true);
+      const revision = dialogRevision;
+      body.append(node('p','','正在加载知识库…'));
+      try {
+        const corpora = await loadCatalog();
+        if (!dialog.open || revision !== dialogRevision) return;
+        body.replaceChildren();
+        if (current && !current.corpus) {
+          body.append(node('p','','这是尚未绑定版本的历史对话。请确认当时使用的知识库版本，再继续追问。'));
+        } else {
+          body.append(node('p','','每个对话使用自己的知识库版本。在其他版本提问时会开启新对话。'));
+        }
+        const list = node('div','library-list');
+        const active = selectedCorpus();
+        for (const corpus of corpora) {
+          const selected = active?.id === corpus.id;
+          const row = libraryRow(corpusLabel(corpus) + ' · ' + corpus.version,
+            corpus.document_count + ' 篇文档 · ' + corpus.chunk_count + ' 个分块 · ' + corpus.embedding_model);
+          const action = selected ? '当前版本' : current?.corpus ? '用此版本新建' : current ? '绑定此版本' : '选择此版本';
+          const choose = button(null,action,() => useCorpus(corpus),'',true);
+          choose.disabled = selected;
+          row.append(button(null,'查看文档',() => showDocuments(corpus),'',true),choose);
+          list.append(row);
+        }
+        if (!corpora.length) list.append(node('p','','还没有已导入的知识库。'));
+        body.append(list);
+      } catch (error) {
+        if (!dialog.open || revision !== dialogRevision) return;
+        body.replaceChildren(node('p','error',error.message));
+        option('reload','重试',showLibrary);
+      }
+    }
+    async function showDocuments(corpus) {
+      show(corpusLabel(corpus) + ' · ' + corpus.version,true);
+      const revision = dialogRevision;
+      const list = node('div','library-list');
+      body.append(button(null,'返回知识库',showLibrary,'library-back',true),list);
+      try {
+        const {documents} = await libraryFetch('/api/corpora/' + corpus.id + '/documents');
+        if (!dialog.open || revision !== dialogRevision) return;
+        for (const document of documents) {
+          const row = libraryRow(document.source_path, document.chunk_count + ' 个分块');
+          row.append(button(null,'查看章节',() => showDocument(corpus, document.id),'',true));
+          list.append(row);
+        }
+      } catch (error) {
+        if (dialog.open && revision === dialogRevision) list.textContent = error.message;
+      }
+    }
+    async function showDocument(corpus, documentId, heading = null, back = null) {
+      show('文档章节',true);
+      const revision = dialogRevision;
+      body.append(button(null,back ? '返回证据' : '返回文档列表',() => {
+        if (back) dialog.close();
+        else showDocuments(corpus);
+      },'library-back',true));
+      const list = node('div','library-list');
+      body.append(list);
+      try {
+        const document = await libraryFetch('/api/corpora/' + corpus.id + '/documents/' + documentId);
+        if (!dialog.open || revision !== dialogRevision) return;
+        list.append(node('p','',document.source_path + ' · ' + corpus.version + ' · ' + document.chunks.length + ' 个分块'));
+        const sections = [];
+        for (const chunk of document.chunks) {
+          if (sections.at(-1)?.title !== chunk.heading_path) {
+            sections.push({title:chunk.heading_path, chunks:[]});
+          }
+          sections.at(-1).chunks.push(chunk);
+        }
+        let target;
+        for (const {title,chunks} of sections) {
+          const section = node('details','source');
+          const summary = node('summary');
+          const headingRow = node('div','row');
+          headingRow.append(node('span','grow',title || '正文'),icon('down','icon small'));
+          summary.append(headingRow);
+          summary.append(node('small','source-heading',chunks.length + ' 个分块'));
+          section.append(summary);
+          for (const chunk of chunks) {
+            const content = node('div','evidence');
+            content.append(node('div','muted','分块 ' + (chunk.chunk_index + 1)));
+            formatText(content,chunk.content);
+            section.append(content);
+          }
+          if (title === heading && !target) target = section;
+          list.append(section);
+        }
+        if (target) {
+          target.open = true;
+          target.querySelector('summary').scrollIntoView({block:'nearest'});
+        }
+      } catch (error) {
+        if (dialog.open && revision === dialogRevision) list.textContent = error.message;
+      }
+    }
+    $('#knowledge').onclick = showLibrary;
+
+    // Each answer keeps its own sources and rewrite trace, even after a chat switch.
+    function latestSources() {
+      const progress = pending.get(current?.id);
+      if (progress?.sources.length) return progress;
+      return current?.turns.findLast(turn => turn.sources?.length);
+    }
+    function updateEvidenceButton() {
+      evidenceButton.hidden = !latestSources();
+    }
+    function highlightCitation() {
+      for (const ref of messages.querySelectorAll('.cite[aria-current]')) ref.removeAttribute('aria-current');
+      if (evidencePanel.hidden || !selectedSource || !current) return;
+      const row = messages.children[current.turns.indexOf(evidenceTurn)];
+      for (const ref of row?.querySelectorAll('.cite') || []) {
+        if (ref.textContent === selectedSource) ref.setAttribute('aria-current','true');
+      }
+    }
+    function closeEvidence(reset = false) {
+      const restoreFocus = evidencePanel.contains(document.activeElement) || main.inert;
+      setPanelOpen(panels.right,false);
+      if (reset) {
+        evidenceTurn = selectedSource = null;
+        sourceList.replaceChildren();
+      } else if (restoreFocus) evidenceButton.focus({preventScroll:true});
+    }
+    function updateSourceLabels(turn) {
+      const cited = new Set(turn.citations);
+      const count = turn.sources.filter(s => cited.has(s.source_id)).length;
+      $('#evidenceCount').textContent = turn.sources.length + ' 条来源 · ' +
+        (turn.answer ? '引用 ' + count + ' 条' : '回答生成中');
+      for (const item of sourceList.children) {
+        item.querySelector('.source-used').hidden = !cited.has(item.dataset.id);
+      }
+    }
+    function selectSource(id) {
+      selectedSource = id;
+      for (const item of sourceList.children) {
+        item.classList.toggle('selected',item.dataset.id === id);
+      }
+      highlightCitation();
+    }
+    function showSources(turn, id, trigger) {
+      if (!turn?.sources.length) return;
+      const top = trigger?.getBoundingClientRect().top;
+      const sameTurn = turn === evidenceTurn;
+      evidenceTurn = turn;
+      setPanelOpen(panels.right,true);
+      if (!sameTurn) {
+        $('#evidenceQuestion').textContent = $('#evidenceQuestion').title = turn.question;
+        sourceList.replaceChildren(...turn.sources.map(source => sourceCard(source,turn.corpus_id)));
+        sourceList.scrollTop = 0;
+      }
+      updateSourceLabels(turn);
+      const target = id || (sameTurn && selectedSource) ||
+        turn.sources.find(s => turn.citations.includes(s.source_id))?.source_id || turn.sources[0].source_id;
+      const item = Array.from(sourceList.children).find(el => el.dataset.id === target);
+      if (item) {
+        item.open = true;
+        selectSource(target);
+        if (id || !sameTurn) {
+          sourceList.scrollTop += item.getBoundingClientRect().top - sourceList.getBoundingClientRect().top - 16;
+        }
+      }
+      if (mobile.matches) $('#closeEvidence').focus({preventScroll:true});
+      else if (trigger) transcript.scrollTop += trigger.getBoundingClientRect().top - top;
+      updateJump();
+    }
+    $('#closeEvidence').onclick = () => closeEvidence();
+    evidenceButton.onclick = () => {
+      if (evidencePanel.hidden) showSources(evidenceTurn || latestSources());
+      else closeEvidence();
+    };
+    function sourceCard(s, corpusId) {
+      const details = node('details','source');
+      details.dataset.id = s.source_id;
+      const summary = node('summary');
+      const line = node('div','row');
+      line.append(node('b','',s.source_id), node('span','source-name grow',s.source), icon('down','icon small'));
+      const score = node('div','source-score');
+      score.append(node('span','source-used','已引用'),node('span','','重排分数 ' + Number(s.rerank_score).toFixed(6)));
+      summary.append(line,node('small','source-heading',s.heading || '—'),score);
+      summary.onclick = () => {
+        if (!details.open) selectSource(s.source_id);
+        else if (selectedSource === s.source_id) selectSource(null);
+      };
+      const evidence = node('div','evidence');
+      formatText(evidence,s.content);
+      details.append(summary,evidence);
+      if (evidence.childElementCount) {
+        const raw = node('div','evidence',s.content);
+        raw.hidden = true;
+        const toggle = button(null,'查看原文',() => {
+          raw.hidden = !raw.hidden;
+          evidence.hidden = !raw.hidden;
+          toggle.textContent = raw.hidden ? '查看原文' : '查看排版';
+          toggle.setAttribute('aria-label',toggle.textContent);
+          toggle.title = toggle.textContent;
+        },'raw-toggle',true);
+        details.append(raw,toggle);
+      }
+      if (s.document_id && corpusId) {
+        details.append(button(null,'查看所在章节',() => {
+          const corpus = catalog?.find(item => item.id === corpusId) || selectedCorpus();
+          if (corpus?.id === corpusId) showDocument(corpus,s.document_id,s.heading,true);
+        },'raw-toggle',true));
+      }
+      return details;
+    }
+    function showTrace(turn) {
+      show('检索详情',true);
+      const t = turn.trace;
+      body.append(node('h3','','原始问题'),node('p','',turn.question),
+        node('h3','',turn.config.query_rewrite ? '实际检索 · 已改写' : '实际检索 · 保留原问题'),
+        node('p','trace-query',turn.retrieval_query || turn.question));
+      const ms = n => n == null ? '—' : Math.round(n).toLocaleString() + ' ms';
+      info('查询改写',t.rewrite_ms ? ms(t.rewrite_ms) : '跳过');
+      info('混合检索与重排',ms(t.retrieval_ms));
+      info('生成回答',ms(t.generation_ms));
+      info('总耗时',ms(t.total_ms));
+      info('生成模型',turn.config.generator);
+      info('生成调用 Tokens',t.tokens);
+      info('JSON 解析',t.parse_success ? '成功' : '失败');
+      info('引用来源',turn.citations.join('、') || '无');
+    }
+    // Parse a small Markdown subset with text nodes. Never inject model or corpus HTML.
+    function inline(content,text,turn) {
+      const pattern = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\[(S\d+)\]/g;
+      let last = 0;
+      for (const match of text.matchAll(pattern)) {
+        content.append(text.slice(last,match.index));
+        const [token,code,strong,id] = match;
+        if (code) content.append(node('code','',code));
+        else if (strong) {
+          const bold = node('strong');
+          inline(bold,strong,turn);
+          content.append(bold);
+        } else if (turn?.sources.some(source => source.source_id === id)) {
+          const ref = button(null,id,e => showSources(turn,id,e.currentTarget),'cite',true);
+          ref.title = '查看来源 ' + id;
+          content.append(ref);
+        } else content.append(token);
+        last = match.index + token.length;
+      }
+      content.append(text.slice(last));
+    }
+    function formatText(content,text,turn) {
+      text = text.replace(/\r\n?/g,'\n');
+      const blocks = /^```[^\n]*\n([\s\S]*?)^```[ \t]*$|^\|[^\n]+\|[ \t]*\n\|(?:[ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*(?:\n\|[^\n]+\|[ \t]*)+|^((?:[-*+]|\d+[.)])[ \t]+[^\n]+(?:\n(?:[-*+]|\d+[.)])[ \t]+[^\n]+)*)/gm;
+      let last = 0;
+      for (const match of text.matchAll(blocks)) {
+        const preceding = text.slice(last,match.index);
+        inline(content,match[2] == null ? preceding : preceding.trimEnd(),turn);
+        last = match.index + match[0].length;
+        if (match[1] != null) {
+          content.append(node('pre','flow',match[1].trimEnd()));
+          continue;
+        }
+        if (match[2] != null) {
+          renderList(content,match[2],turn);
+          last += text.slice(last).match(/^\n{0,2}/)[0].length;
+          continue;
+        }
+        const rows = match[0].split('\n').map(row => row.trim().slice(1,-1).split('|'));
+        if (rows.some(row => row.length !== rows[0].length)) {
+          content.append(match[0]);
+          continue;
+        }
+        const wrap = node('div','flow table-wrap');
+        const table = node('table',rows[0].length === 2 ? 'pair-table' : '');
+        rows.forEach((cells,i) => {
+          if (i === 1) return; // Header separator
+          const row = table.insertRow();
+          for (const value of cells) {
+            const cell = node(i ? 'td' : 'th');
+            inline(cell,value.trim(),turn);
+            row.append(cell);
+          }
+        });
+        wrap.append(table);
+        content.append(wrap);
+        if (!turn) last += text.slice(last).match(/^\n{0,2}/)[0].length;
+      }
+      inline(content,text.slice(last),turn);
+    }
+    function renderList(content,text,turn) {
+      let list;
+      for (const line of text.split('\n')) {
+        const match = /^(?:(\d+)[.)]|[-*+])[ \t]+(\S.*)$/.exec(line.trimEnd());
+        if (!match) continue;
+        const [,number,item] = match;
+        const tag = number ? 'OL' : 'UL';
+        if (list?.tagName !== tag) {
+          list = node(tag.toLowerCase(),'text-list');
+          if (number) list.start = Number(number);
+          content.append(list);
+        }
+        const li = node('li');
+        inline(li,item,turn);
+        list.append(li);
+      }
+    }
+    async function copy(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        toast('回答已复制');
+      } catch {
+        show('复制回答');
+        const box = node('textarea','grow');
+        box.rows = 8;
+        box.style.width = '100%';
+        box.readOnly = true;
+        box.value = text;
+        body.append(box);
+        box.select();
+      }
+    }
+    function renderTurn(turn, chat) {
+      const entry = node('article','turn');
+      const content = node('div','reply');
+      entry.append(node('div','question',turn.question),content);
+      if (!turn.answer) {
+        const progress = pending.get(chat.id);
+        if (progress && chat.turns.at(-1) === turn) {
+          const status = node('div','pending',progress.message);
+          status.hidden = !!progress.text;
+          content.append(status,node('div','answer draft-answer',progress.text));
+          if (progress.sources.length) {
+            const actions = node('div','actions');
+            actions.append(button('book',progress.sources.length + ' 条来源',e => showSources(progress,null,e.currentTarget),'',true));
+            content.append(actions);
+          }
+        } else {
+          const actions = node('div','actions');
+          const last = chat.turns.at(-1) === turn;
+          actions.append(button('reload',last ? '重新发送' : '再次提问',() => {
+            if (last) ask(turn);
+            else fillQuestion(turn.question);
+          },'retry',true));
+          content.append(node('p',turn.error ? 'error' : 'muted',turn.error || '已停止等待回答'), actions);
+        }
+        return entry;
+      }
+      if (turn.kind === 'acknowledgement') {
+        content.append(node('div','answer',turn.answer));
+        return entry;
+      }
+      if (turn.kind === 'clarification') {
+        content.append(node('strong','clarification-label','请补充一下'),node('div','answer',turn.answer));
+        return entry;
+      }
+      const actions = node('div','actions');
+      actions.append(button('copy','复制回答',() => copy(turn.answer)));
+      if (turn.sources.length) actions.append(button('book',turn.sources.length + ' 条来源',e => showSources(turn,null,e.currentTarget),'',true));
+      actions.append(button('trace','检索详情',() => showTrace(turn),'',true));
+      const answer = node('div','answer');
+      formatText(answer,turn.answer,turn);
+      content.append(answer,actions);
+      return entry;
+    }
+
+    // Composer and request lifecycle.
+    function isNearEnd() { return transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 80; }
+    function updateJump() { $('#jump').hidden = !current || isNearEnd(); }
+    function scrollEnd() { transcript.scrollTop = transcript.scrollHeight; updateJump(); }
+    transcript.onscroll = updateJump;
+    $('#jump').onclick = scrollEnd;
+    function updateInput() {
+      q.style.height = 'auto';
+      q.style.height = q.scrollHeight + 'px';
+      $('#counter').hidden = q.value.length < 850;
+      $('#counter').textContent = q.value.length + ' / 1000';
+      const busy = pending.has(current?.id);
+      send.disabled = !busy && !q.value.trim();
+      send.type = busy ? 'button' : 'submit';
+      send.title = busy ? '停止等待' : '发送';
+      send.setAttribute('aria-label',send.title);
+      send.replaceChildren(icon(busy ? 'stop' : 'up'));
+      q.placeholder = current ? '继续提问…' : '向项目知识库提问…';
+      updateJump();
+    }
+    function fillQuestion(question) {
+      q.value = question;
+      updateInput();
+      q.focus();
+      q.setSelectionRange(q.value.length,q.value.length);
+    }
+    const moviePrompts = [
+      [['项目是做什么的？','这个项目是做什么的？'],['用了哪些技术？','这个项目使用了哪些技术？'],['数据如何流转？','这个项目的数据从 PySpark 到前端经过了哪些环节？']],
+      [['有哪些业务接口？','项目提供了哪些业务接口？'],['如何分页查询？','按地区分页查询电影数量用哪个接口？'],['项目如何部署？','这个项目如何在本地部署？']],
+      [['有没有登录页面？','这个项目有没有登录页面？'],['推荐功能如何实现？','推荐部分怎么做的？'],['后端如何测试？','后端项目做了哪些测试？']]
+    ];
+    const projectPrompts = [
+      [['项目是做什么的？','这个项目是做什么的？'],['用了哪些技术？','这个项目使用了哪些技术？'],['问答如何运行？','这个项目的问答请求会经过哪些环节？']],
+      [['知识库如何导入？','这个项目如何导入和更新知识库？'],['如何选择知识库？','这个项目的网页如何切换知识库版本？'],['如何本地启动？','这个项目如何在本地启动？']]
+    ];
+    function prompts(group = 0) {
+      const promptGroups = selectedCorpus()?.name === 'dalian-neusoft-movie-analysis' ? moviePrompts : projectPrompts;
+      const items = promptGroups[group].map(([label,question]) =>
+        button(null, label, () => fillQuestion(question),'',true));
+      const shuffle = button(null,'换一组',() => prompts((group+1)%promptGroups.length),'',true);
+      shuffle.id = 'shuffle';
+      $('#prompts').replaceChildren(...items,shuffle);
+    }
+    function historyFor(chat) {
+      const limit = config?.max_history_turns ?? 4;
+      if (!limit || config?.query_rewrite === false) return [];
+      return chat.turns.filter(t => t.answer && t.kind !== 'acknowledgement').slice(-limit).map(t => ({
+        question:t.question, answer:Array.from(t.answer.trim()).slice(0,1600).join(''),
+        ...(t.kind === 'clarification' ? {kind:t.kind} : {})
+      }));
+    }
+    // Decode complete SSE frames, including UTF-8 and CRLF split across reads.
+    async function readAnswerStream(response, onProgress) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      try {
+        while (true) {
+          const {value,done} = await reader.read();
+          buffer += decoder.decode(value,{stream:!done});
+          const frames = buffer.split(/\r?\n\r?\n/);
+          buffer = frames.pop();
+          for (const frame of frames) {
+            const lines = frame.split(/\r?\n/);
+            const event = lines.find(line => line.startsWith('event:'))?.slice(6).trim();
+            if (!event) continue;
+            const data = JSON.parse(lines.filter(line => line.startsWith('data:'))
+              .map(line => line.slice(5)).join('\n'));
+            if (event === 'error') throw new Error(data.message || '回答生成失败，请重试。');
+            if (event === 'done') return data;
+            onProgress(event,data);
+          }
+          if (done) throw new Error('回答传输中断，请重试。');
+        }
+      } finally {
+        await reader.cancel().catch(() => {});
+        reader.releaseLock();
+      }
+    }
+    function updateStream(chat,turn,progress,event,data) {
+      if (event === 'status') progress.message = data.message;
+      else if (event === 'sources') {
+        progress.sources = data.sources;
+        progress.corpus_id = data.corpus_id;
+      }
+      else if (event === 'delta') progress.text += data.text;
+      else return;
+      if (current !== chat) return;
+
+      const follow = isNearEnd();
+      const entry = messages.lastElementChild;
+      if (event === 'sources') {
+        updateEvidenceButton();
+        entry.replaceWith(renderTurn(turn,chat));
+      } else if (event === 'status') {
+        entry.querySelector('.pending').textContent = progress.message;
+      } else {
+        entry.querySelector('.pending').hidden = true;
+        entry.querySelector('.draft-answer').append(data.text);
+      }
+      if (follow) scrollEnd();
+      else updateJump();
+    }
+    async function ask(retry = null) {
+      await configReady;
+      const question = retry ? retry.question : q.value.trim();
+      if (!question || pending.has(current?.id)) return;
+      const corpus = selectedCorpus();
+      if (config?.default_corpus_id) {
+        if (!corpus) {
+          await showLibrary();
+          return;
+        }
+        const candidate = catalog?.find(item => item.id === corpus.id);
+        if (!candidate || candidate.name !== corpus.name || candidate.version !== corpus.version) {
+          toast('无法确认此对话绑定的知识库版本，请打开知识库面板核对。');
+          return;
+        }
+      } else if (corpus) {
+        toast('当前服务无法读取此对话绑定的知识库。');
+        return;
+      }
+      if (!current) {
+        const id = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+        current = {id, title:Array.from(question).slice(0,48).join(''), turns:[], corpus};
+        chats.unshift(current);
+        rememberCurrent();
+        document.title = current.title + ' · Project Knowledge RAG';
+        main.classList.remove('empty');
+      }
+      const chat = current;
+      const history = historyFor(chat);
+      const turn = retry || {question};
+      const controller = new AbortController();
+      // Transient content never enters browser storage or follow-up history.
+      const progress = {controller, question, text:'', sources:[], citations:[], message:'正在提交问题…'};
+      pending.set(chat.id,progress);
+      if (retry) {
+        delete turn.error;
+        messages.lastElementChild.remove();
+      } else {
+        chat.turns.push(turn);
+        q.value = '';
+        drafts.delete(chat.id);
+      }
+      chat.updated = Date.now();
+      save(chat);
+      renderSidebar();
+      $('#recents').scrollTop = 0;
+      messages.append(renderTurn(turn,chat));
+      updateInput();
+      scrollEnd();
+      if (!mobile.matches) q.focus({preventScroll:true});
+      try {
+        const options = {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({question,history,...(corpus ? {corpus_id:corpus.id} : {})}),
+          signal:controller.signal
+        };
+        let res = await fetch('/api/ask/stream', options);
+        // A previous server version may still be serving this updated HTML.
+        // Never replay a request after generation has started.
+        if (!corpus && (res.status === 404 || res.status === 405)) {
+          updateStream(chat,turn,progress,'status',{message:'正在检索文档并生成回答…'});
+          res = await fetch('/api/ask', options);
+        }
+        if (!res.ok) {
+          const data = await res.json().catch(() => null);
+          const message = typeof data?.detail === 'string' ? data.detail : '请求失败（HTTP ' + res.status + '），请稍后重试。';
+          throw new Error(message);
+        }
+        const data = res.headers.get('content-type')?.includes('text/event-stream')
+          ? await readAnswerStream(res,(event,payload) => updateStream(chat,turn,progress,event,payload))
+          : await res.json();
+        if (controller.signal.aborted) return;
+        if (corpus && data.corpus_id !== corpus.id) throw new Error('回答返回的知识库版本与当前对话不一致。');
+        if (!data.answer?.trim()) throw new Error('未收到有效回答，请重试。');
+        Object.assign(turn, {answer:data.answer, sources:data.sources || [], citations:data.citations || [],
+          kind:data.kind, corpus_id:data.corpus_id, retrieval_query:data.retrieval_query,
+          trace:data.trace || {}, config:data.config || {}});
+      } catch (error) {
+        if (!controller.signal.aborted) turn.error = error instanceof TypeError ? '连接失败，请检查网络和问答服务。' : error.message;
+      } finally {
+        pending.delete(chat.id);
+        if (chats.includes(chat)) save(chat);
+        if (current === chat) {
+          const atEnd = isNearEnd();
+          messages.lastElementChild.replaceWith(renderTurn(turn,chat));
+          if (evidenceTurn === progress) {
+            if (turn.answer) {
+              evidenceTurn = turn;
+              updateSourceLabels(turn);
+              highlightCitation();
+            } else closeEvidence(true);
+          }
+          updateEvidenceButton();
+          updateInput();
+          if (atEnd && progress.text) scrollEnd();
+          else if (atEnd) {
+            const last = messages.lastElementChild;
+            transcript.scrollTop = Math.min(transcript.scrollHeight - transcript.clientHeight,
+              transcript.scrollTop + last.getBoundingClientRect().top - transcript.getBoundingClientRect().top - 16);
+          }
+          updateJump();
+        }
+      }
+    }
+    q.oninput = updateInput;
+    window.addEventListener('resize',updateInput);
+    q.onkeydown = e => {
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      if (!e.repeat) ask();
+    };
+    send.onclick = e => {
+      const request = pending.get(current?.id);
+      if (request) { e.preventDefault(); request.controller.abort(); }
+    };
+    $('#composer').onsubmit = e => { e.preventDefault(); ask(); };
+
+    applyTheme(preference('theme','dark'));
+    prompts();
+    const configReady = loadConfig().then(loadCatalog).catch(() => {});
+    loadChats();
+    selectChat(current);
   </script>
 </body>
 </html>

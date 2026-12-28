@@ -1,0 +1,15 @@
+{
+  "experiment": "E4-Heading-Reranker-AB, PostgreSQL repeat",
+  "started_at": "2026-12-28T15:26:29+08:00",
+  "corpus": "dalian-neusoft-movie-analysis",
+  "version": "P1-10MD-v2",
+  "chunk_count": 469,
+  "question_count": 45,
+  "embedding": "voyage-4",
+  "reranker": "rerank-3",
+  "generator": "not part of retrieval evaluation",
+  "candidate_k": 20,
+  "final_k": 5,
+  "rrf_k": 60,
+  "dense_strategy": "pgvector cosine distance"
+}

@@ -2,9 +2,10 @@ import asyncio
 import importlib
 import os
 import time
+from dataclasses import dataclass
+from functools import lru_cache
 
-from rank_bm25 import BM25Okapi
-
+from src.retrieval import heading_index
 from src.retrieval.postgres_store import (
     PostgresCorpus,
     V1_CORPUS_NAME,
@@ -14,19 +15,11 @@ from src.retrieval.postgres_store import (
 
 
 # ============================================================
-# 复用已经冻结、验证过的模块
+# 检索与生成模块
 # ============================================================
 
 heading_chunker = importlib.import_module(
     "src.ingestion.3_heading_recursive_chunker"
-)
-
-heading_eval = importlib.import_module(
-    "evaluation.retrieval.5_heading_eval"
-)
-
-heading_rerank_eval = importlib.import_module(
-    "evaluation.retrieval.5_heading_rerank_eval"
 )
 
 dense_module = importlib.import_module(
@@ -38,7 +31,7 @@ rerank_module = importlib.import_module(
 )
 
 generator = importlib.import_module(
-    "src.generation.4_qwen_flash_generator"
+    "src.generation.4_!_llm_generator"
 )
 
 
@@ -46,13 +39,25 @@ generator = importlib.import_module(
 # 冻结参数
 # ============================================================
 
-CANDIDATE_K = 20
-FINAL_K = 5
+CANDIDATE_K = heading_index.CANDIDATE_K
+FINAL_K = rerank_module.FINAL_K
 
-chunks = None
-chunk_vectors = None
-bm25 = None
-postgres_corpus = None
+@dataclass(frozen=True)
+class RetrievalIndex:
+    chunks: list
+    bm25: object
+    corpus: PostgresCorpus | None = None
+    vectors: object = None
+
+
+default_index = None
+
+
+@lru_cache(maxsize=8)
+def postgres_index(url, corpus_id):
+    corpus = PostgresCorpus(url, corpus_id=corpus_id)
+    chunks = corpus.load_chunks()
+    return RetrievalIndex(chunks, heading_index.build_heading_bm25(chunks), corpus=corpus)
 
 
 def rerank_model():
@@ -64,7 +69,7 @@ def rerank_model():
 # ============================================================
 
 def initialize():
-    global chunks, chunk_vectors, bm25, postgres_corpus
+    global default_index
 
     generator_model = generator.configured_model()
 
@@ -76,22 +81,17 @@ def initialize():
     if url:
         name = os.getenv("RAG_CORPUS_NAME") or V1_CORPUS_NAME
         version = os.getenv("RAG_CORPUS_VERSION") or V1_CORPUS_VERSION
-        postgres_corpus = PostgresCorpus(url, name, version)
-        chunks = postgres_corpus.load_chunks()
-        bm25 = BM25Okapi([
-            heading_rerank_eval.tokenize(chunk["retrieval_text"])
-            for chunk in chunks
-        ])
-        chunk_vectors = None
-        print(f"Storage: PostgreSQL ({name} / {version}, {postgres_corpus.embedding_model})")
+        corpus = PostgresCorpus(url, name, version)
+        default_index = postgres_index(url, corpus.corpus_id)
+        print(f"Storage: PostgreSQL ({name} / {version}, {corpus.embedding_model})")
     else:
-        postgres_corpus = None
         _, chunks = heading_chunker.load_and_chunk_corpus()
-        chunk_vectors = heading_eval.load_or_create_heading_embeddings(chunks)
-        bm25 = heading_eval.build_heading_bm25(chunks)
-        print(f"Storage: file cache, embedding shape {chunk_vectors.shape}")
+        vectors = heading_index.load_or_create_heading_embeddings(chunks)
+        bm25 = heading_index.build_heading_bm25(chunks, use_cache=True)
+        default_index = RetrievalIndex(chunks, bm25, vectors=vectors)
+        print(f"Storage: file cache, embedding shape {vectors.shape}")
     print()
-    print(f"Chunks: {len(chunks)}")
+    print(f"Chunks: {len(default_index.chunks)}")
     print(f"Retrieval: Heading-aware + BM25 Top20 + Dense Top20 + RRF Top20 + {rerank_model()} Top5")
     print(f"Generator: {generator_model}")
     print("Ready.")
@@ -101,30 +101,32 @@ def initialize():
 # Frozen Retrieval
 # ============================================================
 
-def retrieve(question):
+def retrieve(question, *, index=None):
     start = time.perf_counter()
+    index = default_index if index is None else index
+    corpus = index.corpus
 
     # 1. Query Embedding
-    model = postgres_corpus.embedding_model if postgres_corpus is not None else dense_module.EMBED_MODEL
+    model = corpus.embedding_model if corpus is not None else dense_module.EMBED_MODEL
     query_vector = dense_module.embed_for_model([question], model, input_type="query")[0]
 
     # 2. BM25 Top20 + Dense Top20 -> RRF Top20
-    if postgres_corpus is not None:
-        dense_indices = postgres_corpus.dense_top_k(query_vector, CANDIDATE_K)
-        candidate_indices = heading_rerank_eval.fuse_top20(question, dense_indices, bm25)
+    if corpus is not None:
+        dense_indices = corpus.dense_top_k(query_vector, CANDIDATE_K)
+        candidate_indices = heading_index.fuse_top20(question, dense_indices, index.bm25)
     else:
-        candidate_indices = heading_rerank_eval.rrf_top20(
+        candidate_indices = heading_index.rrf_top20(
             query=question,
             query_vector=query_vector,
-            chunk_vectors=chunk_vectors,
-            bm25=bm25,
+            chunk_vectors=index.vectors,
+            bm25=index.bm25,
         )
 
-    # 3. RRF Top20 -> Qwen Reranker -> Top5
+    # 3. RRF Top20 -> configured reranker -> Top5
     reranked = rerank_module.rerank(
         query=question,
         candidate_indices=candidate_indices,
-        chunks=chunks,
+        chunks=index.chunks,
         top_n=FINAL_K,
         model=rerank_model(),
     )

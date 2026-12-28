@@ -6,29 +6,22 @@
 
 **[Live Demo](https://project-knowledge-rag.onrender.com)** · **[Swagger API](https://project-knowledge-rag.onrender.com/docs)** · **[Evaluation Docs](./evaluation/docs/)** · **[Benchmark](./benchmark/)**
 
-Current version **[v1.0.1](https://github.com/iozyang/Project-Knowledge-RAG/releases/tag/v1.0.1)**. Updates are listed in [Releases](https://github.com/iozyang/Project-Knowledge-RAG/releases).
+Current version **[v1.1.0](https://github.com/iozyang/Project-Knowledge-RAG/releases/tag/v1.1.0)**. Updates are listed in [Releases](https://github.com/iozyang/Project-Knowledge-RAG/releases).
 
 > The public demo runs on Render Free. After a period of inactivity, the first request may require a cold start.
 
 ---
 
-## Overview
+## Ask a project, then check the source
 
-Project Knowledge RAG is a RAG system built for **software-project knowledge retrieval and interview-style project Q&A**.
+Choose a project and version, ask a question, and open a citation to read the matching section. The repository includes [movie analytics](./corpus/dalian-neusoft-movie-analysis/) and [this RAG system](./corpus/project-knowledge-rag/). PostgreSQL mode binds each conversation to a corpus version. The file fallback serves the bundled movie snapshot only.
 
-The current V1 corpus is `P1-10MD-v1`, a frozen 10-document project corpus covering the data, backend, frontend, database, API, testing, and user-facing behavior of a Douban movie big-data analysis and visualization project.
+- The browser keeps conversations locally and sends up to four recent turns. Follow-ups can be rewritten or clarified. Simple acknowledgements skip retrieval and generation.
+- The Web UI streams answers over SSE. Open the evidence panel to inspect sources, scores and the resolved query. The CLI handles independent questions.
+- On 45 answerable questions, PostgreSQL with voyage-4 and rerank-3 achieved **90.22% Recall@5** with hybrid retrieval versus **89.85%** with dense retrieval alone. [Run data](./evaluation/runs/retrieval/e4_postgres_voyage_ab_20261228/). The frozen Qwen experiments below use a different configuration.
 
-The system is designed around three requirements:
+## Historical benchmark results
 
-- retrieve evidence from real project documentation instead of answering from model memory;
-- attach evidence citations to key claims;
-- abstain when the available project context does not support the core answer.
-
-Rather than optimizing against a few hand-picked questions, the project uses a **fixed benchmark, controlled experiments, regression traces, and explicit freeze decisions** to select the final retrieval and generation pipeline.
-
----
-
-## Key Results
 
 ### Retrieval
 
@@ -79,46 +72,24 @@ Top5 Retrieved Contexts
 
 ---
 
-## Architecture
+## Runtime architecture
 
 ```mermaid
 flowchart TD
-    A[User Question] --> B[FastAPI]
-    B --> C[Query Embedding<br/>qwen3.7-text-embedding]
-
-    D[Frozen Project Corpus] --> E[Heading-aware Chunking<br/>Recursive 500 / 100]
-    E --> F[Chunk Cache]
-    E --> G[Embedding Cache]
-
-    B --> H[BM25 Top20]
-    C --> I[Dense Top20]
-    F --> H
-    G --> I
-
-    H --> J[RRF Fusion]
-    I --> J
-    J --> K[RRF Top20]
-    K --> L[Qwen Reranker<br/>qwen3.7-text-rerank]
-    L --> M[Final Top5 Contexts]
-
-    M --> N[Grounded Generator<br/>qwen3.8-flash + G1.1]
-    N --> O[Answer + Inline Citations]
-    O --> P[Web UI<br/>Answer / Sources / Trace]
+    A[Web / API] --> B{Intent}
+    B -->|Acknowledgement| C[Local reply]
+    B -->|Follow-up| D[Query rewrite]
+    D -->|Ambiguous| E[Clarification]
+    D -->|Resolved| F[Retrieval query]
+    B -->|Independent| F
+    F --> G[BM25 Top 20]
+    F --> H[Dense Top 20]
+    G --> I[RRF Top 20]
+    H --> I
+    I --> J[Rerank Top 5]
+    J --> K[Grounded generation]
+    K --> L[JSON / SSE with citations]
 ```
-
-### Retrieval input
-
-For the frozen Heading-aware pipeline, each chunk carries:
-
-```text
-heading_path
-+
-content
-```
-
-as its retrieval representation. The heading hierarchy is therefore available to BM25, Dense Retrieval, and the Reranker, while the original chunk content remains the evidence payload presented to the generator.
-
----
 
 ## Benchmark
 
@@ -225,63 +196,15 @@ Raw outputs, summaries, and evaluator traces are retained under [`evaluation/run
 
 ## Web Demo
 
-The V1 demo exposes the frozen pipeline through FastAPI and a lightweight web interface.
+[API & CLI](./demo/README.md) · [PostgreSQL + pgvector](./database/README.md) · [Tests](./tests/test_ask_stream.py)
 
-**Live:** https://project-knowledge-rag.onrender.com
+- `GET /api/health` · `GET /api/corpora`
+- `GET /api/corpora/{corpus_id}/documents` · `GET /api/corpora/{corpus_id}/documents/{document_id}`
+- `POST /api/ask` (JSON) · `POST /api/ask/stream` (SSE)
 
-The UI displays:
-
-```text
-Question
-→ Answer
-→ Inline Citations
-→ Top5 Retrieved Sources
-→ Rerank Scores
-→ Heading Paths
-→ Evidence Context
-→ Retrieval / Generation / Total Latency
-→ Token Usage / Parse Status
+```bash
+curl -N http://127.0.0.1:8000/api/ask/stream -H "Content-Type: application/json" -d '{"question":"What does this project do?"}'
 ```
-
-Example behavior:
-
-- broad project questions can synthesize evidence across retrieved project documents;
-- implementation questions can cite concrete project files and sections;
-- when the retrieved context does not support the core answer, the generator can return `根据现有资料无法确定。` instead of inventing an implementation.
-
-The current public demo is intentionally **single-turn**. Query Rewrite and conversational history are not part of V1.
-
----
-
-## Repository Structure
-
-```text
-Project-Knowledge-RAG/
-├─ benchmark/                  # Fixed QA / evidence benchmark and audit reports
-├─ cache/
-│  ├─ heading_corpus_chunks.jsonl
-│  ├─ heading_corpus_embeddings.npy
-│  └─ heading_bm25_tokens.json
-├─ corpus/                     # Frozen project-document corpus
-├─ demo/
-│  ├─ api.py                   # FastAPI entry point
-│  ├─ cli.py                   # CLI end-to-end demo
-│  └─ static/index.html        # Lightweight Web UI
-├─ evaluation/
-│  ├─ docs/                    # Experiment summaries
-│  ├─ generation/              # Generation evaluation code
-│  ├─ retrieval/               # Retrieval evaluation code
-│  └─ runs/                    # Frozen experiment outputs / traces
-├─ src/
-│  ├─ generation/
-│  ├─ ingestion/
-│  └─ retrieval/
-├─ .env.example
-├─ .gitignore
-└─ requirements.txt
-```
-
----
 
 ## Run Locally
 
@@ -327,54 +250,11 @@ http://127.0.0.1:8000/docs
 
 ---
 
-## Deployment
+## Deployment and checks
 
-V1 is deployed as a Render Web Service connected to the `main` branch.
+On Render, build with `pip install -r requirements.txt` and start with `python -m uvicorn demo.api:app --host 0.0.0.0 --port $PORT`. Set the DashScope variables above in the service environment. Without `DATABASE_URL`, the demo uses the bundled index. For multiple projects, migrate a reachable pgvector database and import each snapshot before selecting it. Set `VOYAGE_API_KEY` for Voyage and `RAG_RERANK_MODEL=rerank-3` for Voyage reranking. Git pushes do not copy local databases.
 
-```text
-GitHub main
-→ Render Build
-→ pip install -r requirements.txt
-→ uvicorn demo.api:app --host 0.0.0.0 --port $PORT
-→ Public FastAPI / Web Demo
-```
-
-Runtime secrets are configured through Render Environment Variables rather than committed to Git.
-
-Pushes to `main` can trigger automatic redeployment.
-
----
-
-## Current Limitations
-
-V1 deliberately keeps the online system small and inspectable:
-
-- single-turn question answering only;
-- no Query Rewrite / conversational contextualization yet;
-- one frozen software-project corpus;
-- local deployments can store documents, chunks, and vectors in PostgreSQL / pgvector and build BM25 from the selected corpus version. See the [database setup guide](./database/README.md);
-- the free Render instance can cold-start after inactivity.
-
-These are known scope boundaries rather than benchmark claims.
-
----
-
-## Roadmap
-
-Planned engineering extensions:
-
-```text
-V1  Single-turn Web RAG Demo                         ✅
-V2  Query Rewrite + Multi-turn Context
-V3  PostgreSQL + pgvector for documents/chunks/vectors  ✅
-V4  Multi-project Corpus
-V5  Code-aware Retrieval
-V6  Incremental Ingestion / Knowledge Management
-```
-
-The frozen V1 retrieval and generation experiments remain reproducible baselines for later versions.
-
----
+Check `/api/health` for storage and model settings. Run the offline API tests with `python -m unittest discover -s tests`.
 
 ## Experimental Principles
 

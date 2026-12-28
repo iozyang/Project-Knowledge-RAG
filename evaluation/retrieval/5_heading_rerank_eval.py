@@ -2,7 +2,7 @@ import importlib
 import json
 from pathlib import Path
 
-import numpy as np
+from src.retrieval.heading_index import CANDIDATE_K, RRF_K, dense_top20, fuse_top20, rrf_top20
 
 
 # ============================================================
@@ -32,43 +32,6 @@ load_or_create_heading_embeddings = (
 
 build_heading_bm25 = (
     heading_eval.build_heading_bm25
-)
-
-
-# ============================================================
-# BM25
-# ============================================================
-
-bm25_module = importlib.import_module(
-    "src.retrieval.1_bm25_retriever"
-)
-
-tokenize = bm25_module.tokenize
-
-
-# ============================================================
-# Dense
-# ============================================================
-
-dense_module = importlib.import_module(
-    "src.retrieval.2_dense_retriever"
-)
-
-cosine_similarity = (
-    dense_module.cosine_similarity
-)
-
-
-# ============================================================
-# Hybrid / RRF
-# ============================================================
-
-hybrid_module = importlib.import_module(
-    "src.retrieval.3_hybrid_retriever"
-)
-
-reciprocal_rank_fusion = (
-    hybrid_module.reciprocal_rank_fusion
 )
 
 
@@ -125,9 +88,7 @@ load_or_create_benchmark_embeddings = (
 # 配置
 # ============================================================
 
-CANDIDATE_K = 20
 FINAL_K = 5
-RRF_K = 60
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -138,84 +99,6 @@ RUN_DIR = (
     / "retrieval"
     / "e4_heading_rerank_ab"
 )
-
-
-# ============================================================
-# Dense Top20
-# ============================================================
-
-def dense_top20(
-    query_vector,
-    chunk_vectors,
-):
-
-    scores = cosine_similarity(
-        query_vector,
-        chunk_vectors,
-    )
-
-    indices = np.argsort(
-        scores
-    )[::-1][:CANDIDATE_K]
-
-    return [
-        int(index)
-        for index in indices
-    ]
-
-
-# ============================================================
-# RRF Top20
-# ============================================================
-
-def rrf_top20(
-    query,
-    query_vector,
-    chunk_vectors,
-    bm25,
-):
-
-    return fuse_top20(query, dense_top20(query_vector, chunk_vectors), bm25)
-
-
-def fuse_top20(query, dense_indices, bm25):
-    # --------------------------------------------------------
-    # BM25 Top20
-    # --------------------------------------------------------
-
-    bm25_scores = bm25.get_scores(
-        tokenize(query)
-    )
-
-    bm25_indices = np.argsort(
-        bm25_scores
-    )[::-1][:CANDIDATE_K]
-
-
-    # --------------------------------------------------------
-    # RRF
-    # --------------------------------------------------------
-
-    fused = reciprocal_rank_fusion(
-        bm25_indices,
-        dense_indices,
-        rrf_k=RRF_K,
-    )
-
-
-    ranked = sorted(
-        fused.items(),
-        key=lambda item:
-            item[1]["rrf_score"],
-        reverse=True,
-    )
-
-
-    return [
-        int(chunk_index)
-        for chunk_index, _
-        in ranked[:CANDIDATE_K]
-    ]
 
 
 # ============================================================
